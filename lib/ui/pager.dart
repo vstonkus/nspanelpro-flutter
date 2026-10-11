@@ -131,3 +131,30 @@ class _PanelPagerState extends State<PanelPager> {
     );
   }
 }
+
+/// A page taller than the screen scrolls, as it does in a browser. A vertical
+/// drag that starts on a card which takes vertical drags (a vertical light,
+/// cover or media card) is still that card's; anywhere else - a sideways card,
+/// a button, the gap between cards - it scrolls the page. No scrollbar, and no
+/// overscroll effect: the stretch is an animation the GPU would pay for.
+class PageScroll extends StatelessWidget {
+  const PageScroll({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    // On a page that fits nothing scrolls, and an up or down finger has to
+    // lose to somebody: the last recognizer left wins, and that would be a
+    // sideways slider.
+    onVerticalDragStart: (_) {},
+    child: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(
+        context,
+      ).copyWith(scrollbars: false, overscroll: false),
+      child: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
+        child: child,
+      ),
+    ),
+  );
+}

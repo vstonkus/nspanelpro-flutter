@@ -542,7 +542,7 @@ class _DashboardState extends State<Dashboard> {
         awake: _awake,
         child: p.cards.length == 1 && fillsPage(p.cards.first)
             ? buildCard(p.cards.first, _env)
-            : _column(p, animate: animate),
+            : PageScroll(child: _column(p, animate: animate)),
       );
 
   // a card whose `visibility` (or conditional card's `conditions`) does
