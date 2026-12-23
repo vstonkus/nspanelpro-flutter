@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nspanel_app/cards/camera_card.dart';
 import 'package:nspanel_app/cards/env.dart';
 import 'package:nspanel_app/cards/registry.dart';
+import 'package:nspanel_app/cards/vacuum_page.dart' show vacuumPicture;
 import 'package:nspanel_app/config/screensaver.dart';
 import 'package:nspanel_app/config/settings.dart';
 import 'package:nspanel_app/ha/connection.dart';
@@ -61,6 +62,28 @@ Future<void> _fonts() async {
     }
     await loader.load();
   }
+}
+
+/// The map of a flat nobody lives in.
+Future<Uint8List> _floor() async {
+  final r = ui.PictureRecorder();
+  final c = Canvas(r);
+  void room(double l, double t, double w, double h, int color) =>
+      c.drawRRect(
+        RRect.fromLTRBR(l, t, l + w, t + h, const Radius.circular(6)),
+        Paint()..color = Color(color),
+      );
+  room(20, 20, 250, 190, 0xFFE8B27A);
+  room(280, 20, 180, 120, 0xFF7FB2E5);
+  room(280, 150, 80, 230, 0xFF9AA7B8);
+  room(20, 220, 250, 160, 0xFFB58AD6);
+  room(370, 150, 90, 100, 0xFFE58F86);
+  room(370, 260, 90, 120, 0xFF86C9A4);
+  c.drawCircle(const Offset(320, 340), 11, Paint()..color = Colors.white);
+  c.drawCircle(const Offset(320, 340), 6, Paint()..color = Colors.black87);
+  final img = await r.endRecording().toImage(480, 400);
+  final b = await img.toByteData(format: ui.ImageByteFormat.png);
+  return b!.buffer.asUint8List();
 }
 
 /// A front door at dusk, drawn: no camera of anybody's.
@@ -233,6 +256,40 @@ Map<String, Map<String, dynamic>> _house() {
     st('script.gate_walk', 'off', {}),
     st('script.leaving', 'off', {}),
     st('script.drive_out', 'off', {}),
+    for (final (id, b) in [
+      ('bath', 178),
+      ('bath_strip', 77),
+      ('bath_off', null),
+      ('bath_strip_off', null),
+    ])
+      st('light.$id', b == null ? 'off' : 'on', {
+        'brightness': ?b,
+        'supported_color_modes': ['brightness'],
+      }),
+    st('select.air', 'normal', {}),
+    st('select.air_high', 'intensive', {}),
+    st('timer.air', 'active', {
+      'finishes_at': DateTime.now()
+          .add(const Duration(minutes: 23, seconds: 40))
+          .toIso8601String(),
+    }),
+    st('switch.towels', 'on', {}),
+    for (final (id, state) in [
+      ('robot', 'docked'),
+      ('robot_busy', 'cleaning'),
+    ])
+      st('vacuum.$id', state, {
+        'fan_speed': 'balanced',
+        'fan_speed_list': ['quiet', 'balanced', 'turbo', 'max'],
+      }),
+    st('sensor.robot_status', 'charging', {}),
+    st('sensor.robot_battery', '72', {}),
+    st('select.robot_mode', 'vac_and_mop', {}),
+    st('image.robot_map', '2026-01-01T10:00:00', {'entity_picture': '/map'}),
+    st('sensor.robot_sensors', '-3', {}),
+    st('sensor.robot_filter', '96', {}),
+    st('sensor.robot_brush', '41', {}),
+    st('button.robot_sensors', 'unknown', {}),
     st('automation.motion', 'on', {}),
     st('automation.motion_off', 'off', {}),
     st('button.garage_half', 'unknown', {}),
@@ -355,6 +412,55 @@ Card _l(String id, String name, String icon) => {
   'name': name,
   'icon': 'mdi:$icon',
 };
+
+Card _bath({required bool busy}) => _c('bath', {
+  'temperature': 'sensor.room',
+  'lights': [
+    {
+      ..._l(busy ? 'bath' : 'bath_off', 'Ceiling', 'ceiling-light'),
+      'follow_color': false,
+    },
+    {
+      ..._l(busy ? 'bath_strip' : 'bath_strip_off', 'Glow', 'led-strip-variant'),
+      'follow_color': false,
+    },
+  ],
+  'auto': {
+    'entity': 'automation.motion${busy ? '_off' : ''}',
+    'name': 'Automatic light',
+  },
+  'air': {
+    'entity': 'select.air${busy ? '_high' : ''}',
+    'timer': 'timer.air',
+    'start': 'script.air',
+    'name': 'Ventilation',
+  },
+  'towels': {
+    'name': 'Towel rail',
+    if (busy) 'entity': 'switch.towels',
+  },
+  'vacuum': {
+    'entity': 'vacuum.robot${busy ? '_busy' : ''}',
+    'name': 'Vacuum',
+    'status': 'sensor.robot_status',
+    'battery': 'sensor.robot_battery',
+    'mode': 'select.robot_mode',
+    'map': 'image.robot_map',
+    'care': [
+      for (final (id, name, text) in [
+        ('sensors', 'Clean the sensors', 'Wipe them with a dry cloth.'),
+        ('filter', 'Air filter', ''),
+        ('brush', 'Side brush', ''),
+      ])
+        {
+          'entity': 'sensor.robot_$id',
+          'name': name,
+          'text': text,
+          if (id == 'sensors') 'done': 'button.robot_sensors',
+        },
+    ],
+  },
+});
 
 // the garage's own panel: large buttons for driving out, a light with a sensor
 Card _driveOut({required bool auto}) => {
@@ -510,6 +616,14 @@ final _shots = <String, _Shot>{
   'drive-out-by-hand': _s(_driveOut(auto: false)),
   'entrance-small': _s({..._entrance(shut: false), 'picture': 'small'}),
   'garage': _s(_entrance(shut: false), tap: ['Garage Opening 45%']),
+  'bath': _s(_bath(busy: false)),
+  'bath-in-use': _s(_bath(busy: true)),
+  'bath-tall': _s(_bath(busy: true), size: _tall),
+  'vacuum': _s(
+    _bath(busy: false),
+    tap: ['Vacuum', 'Kitchen', 'Hall'],
+  ),
+  'vacuum-care': _s(_bath(busy: false), tap: ['Vacuum', '#care']),
   'mushroom': _s({
     'type': 'custom:layout-card',
     'layout_type': 'custom:grid-layout',
@@ -747,10 +861,11 @@ final _shots = <String, _Shot>{
 const _others = ['camera', 'doorbell', 'screensaver', 'screensaver-week'];
 
 void main() {
-  late Uint8List porch;
+  late Uint8List porch, floor;
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await _fonts();
+    floor = await _floor();
     Directory(_out).createSync(recursive: true);
   });
 
@@ -771,6 +886,24 @@ void main() {
     };
     final fake = FakeHa(_house())
       ..forecast = _forecast(now)
+      ..serviceResponses = {
+        'roborock.get_maps': {
+          'vacuum.robot': {
+            'maps': [
+              {
+                'rooms': {
+                  '16': 'Living',
+                  '17': 'Kitchen',
+                  '18': 'Hall',
+                  '19': 'Bedroom',
+                  '20': 'Bath',
+                  '21': 'Office',
+                },
+              },
+            ],
+          },
+        },
+      }
       ..calendarEvents = {
         'calendar.waste': [day(1, 'Bio bin'), day(4, 'Paper bin')],
         'calendar.family': [
@@ -838,7 +971,11 @@ void main() {
 
     await settle();
     for (final label in tap) {
-      await t.tap(find.text(label));
+      await t.tap(
+        label.startsWith('#')
+            ? find.byKey(ValueKey(label.substring(1)))
+            : find.text(label),
+      );
       await settle();
     }
     if (hold != null) {
@@ -885,6 +1022,8 @@ void main() {
       );
     });
   }
+
+  setUp(() => vacuumPicture = (_) => MemoryImage(floor));
 
   testWidgets('camera', (t) async {
     await t.runAsync(() async => porch = await _porch());

@@ -100,8 +100,16 @@ class LightControls {
     return ((k / kelvinStep).round() * kelvinStep).clamp(lo.ceil(), hi.floor());
   }
 
+  /// With an `automation` that runs this light off a sensor, a hand on it
+  /// turns that off first, or it would soon have it its own way.
+  Future<bool> _byHand() async {
+    final id = c.str('automation');
+    if (id == null || env.states.get(id)?.isOn != true) return true;
+    return env.conn.callService('automation', 'turn_off', {'entity_id': id});
+  }
+
   Future<void> call(String service, [Map<String, dynamic>? data]) async {
-    if (!capabilities.available) return;
+    if (!capabilities.available || !await _byHand()) return;
     await env.conn.callService('light', service, {
       'entity_id': entity,
       ...?data,
@@ -118,10 +126,13 @@ class LightControls {
     }
   }
 
-  void applyPreset(CardConfig p) {
+  Future<void> applyPreset(CardConfig p) async {
     if (!capabilities.allowsPreset(current, p)) return;
     if (p['scene'] != null) {
-      env.conn.callService('scene', 'turn_on', {'entity_id': p['scene']});
+      if (!await _byHand()) return;
+      await env.conn.callService('scene', 'turn_on', {
+        'entity_id': p['scene'],
+      });
       return;
     }
     final pct = (p['brightness_pct'] as num?)?.toInt();

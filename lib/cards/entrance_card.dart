@@ -12,6 +12,7 @@ import '../ui/theme.dart';
 import '../util/icons.dart';
 import 'entrance_scene.dart';
 import 'env.dart';
+import 'press.dart';
 import 'room_card.dart';
 
 /// `custom:nspanel-entrance-card`: the way in and out on one screen. A picture
@@ -517,135 +518,6 @@ class _Battery extends StatelessWidget {
 
 // ---- buttons ---------------------------------------------------------------
 
-/// A button that sends one command. What became of it stands in the button for
-/// a moment.
-class _Press extends StatefulWidget {
-  const _Press({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.run,
-    this.showLabel = true,
-    this.enabled = true,
-    this.selected = false,
-    this.sayDone = true,
-    this.color = Ns.surface2,
-    this.iconColor,
-    this.note,
-    this.iconSize = 28,
-    this.labelSize = 15.5,
-    this.selectedColor = entranceWarn,
-  });
-  final IconData icon;
-  final String label;
-
-  /// Whether Home Assistant took it.
-  final Future<bool> Function() run;
-  final bool showLabel, enabled, selected, sayDone;
-  final Color color;
-  final Color? iconColor;
-  final String? note;
-  final double iconSize, labelSize;
-  final Color selectedColor;
-
-  @override
-  State<_Press> createState() => _PressState();
-}
-
-class _PressState extends State<_Press> {
-  String? _says;
-  Timer? _timer;
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _say(String text) {
-    if (!mounted) return;
-    _timer?.cancel();
-    setState(() => _says = text);
-    _timer = Timer(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _says = null);
-    });
-  }
-
-  Future<void> _run() async {
-    HapticFeedback.mediumImpact();
-    final tr = L.of(context);
-    final ok = await widget.run();
-    if (!ok) {
-      _say(tr.scriptFailed);
-    } else if (widget.sayDone) {
-      _say(tr.scriptDone);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = widget.selected ? Ns.ground : Ns.text;
-    final says = _says, word = says ?? (widget.showLabel ? widget.label : null);
-    return Semantics(
-      button: true,
-      enabled: widget.enabled,
-      label: widget.label,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.enabled ? _run : null,
-        child: Opacity(
-          opacity: widget.enabled ? 1 : .45,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-            decoration: BoxDecoration(
-              color: widget.selected ? widget.selectedColor : widget.color,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      widget.icon,
-                      size: widget.iconSize,
-                      color: widget.selected ? fg : widget.iconColor ?? fg,
-                    ),
-                    if (word != null) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        word,
-                        style: TextStyle(
-                          color: fg,
-                          fontSize: widget.labelSize,
-                          height: 1.15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                    if (widget.note != null && says == null)
-                      Text(
-                        widget.note!,
-                        style: TextStyle(
-                          color: widget.selected ? fg : Ns.muted,
-                          fontSize: 13.5,
-                          height: 1.15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Starts what an entity is for: a script runs, a button is pressed, anything
 /// else goes on or off.
 Future<bool> _start(PanelEnv env, String entity) {
@@ -714,7 +586,7 @@ class _DoorButton extends StatelessWidget {
         (s.numAttr('current_position') ?? 0) >= to;
     return ValueListenableBuilder<HaState?>(
       valueListenable: env.states.listen(id),
-      builder: (_, s, _) => _Press(
+      builder: (_, s, _) => Press(
         key: ValueKey(service),
         icon: switch (service) {
           'open_cover' => MdiIcons.arrowUp,
@@ -828,7 +700,7 @@ class _LightMode extends StatelessWidget {
           Color color,
           Future<bool> Function() run, {
           bool enabled = true,
-        }) => _Press(
+        }) => Press(
           icon: icon,
           label: label,
           enabled: there && enabled,
@@ -903,7 +775,7 @@ class _Starter extends StatelessWidget {
     }.contains(id.split('.').first);
     return ValueListenableBuilder<HaState?>(
       valueListenable: env.states.listen(id),
-      builder: (_, s, _) => _Press(
+      builder: (_, s, _) => Press(
         icon: mdi(config.str('icon'), icon),
         label: config.titleOr(friendlyName(s, id)),
         // a button never pressed is `unknown`, and works
@@ -984,7 +856,7 @@ class _ModeTile extends StatelessWidget {
       valueListenable: env.states.listen(id),
       builder: (_, s, _) {
         final there = s != null && !s.isBroken, on = there && s.isOn;
-        return _Press(
+        return Press(
           icon: on
               ? mdi(config.str('icon'), MdiIcons.doorOpen)
               : mdi(config.str('icon_off'), MdiIcons.doorClosedLock),

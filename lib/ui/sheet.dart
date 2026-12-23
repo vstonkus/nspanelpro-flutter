@@ -170,7 +170,11 @@ class ControlSheet extends StatefulWidget {
     this.onInput,
     this.onCommit,
     this.detail,
+    this.trailing,
   });
+
+  /// Beside the close button, with a press of its own.
+  final Widget? trailing;
 
   /// The page's own controls in place of [actions]: the number and its − and
   /// + move up into one row, and this gets everything below it.
@@ -258,6 +262,7 @@ class _SheetState extends State<ControlSheet> {
                   state: widget.state,
                   accent: a,
                   onClose: _close,
+                  trailing: widget.trailing,
                 ),
                 const SizedBox(height: 14),
                 Expanded(
@@ -670,7 +675,9 @@ class _Header extends StatelessWidget {
     required this.state,
     required this.accent,
     required this.onClose,
+    this.trailing,
   });
+  final Widget? trailing;
   final String title, state;
   final Color accent;
   final VoidCallback onClose;
@@ -717,6 +724,10 @@ class _Header extends StatelessWidget {
                 ],
               ),
             ),
+            if (trailing case final t?) ...[
+              const SizedBox(width: 12),
+              t,
+            ],
             const SizedBox(width: 12),
             Container(
               width: 80,

@@ -54,6 +54,8 @@ class FakeHa implements HaTransport {
   /// weather/subscribe_forecast: refused (an older core) while null, else
   /// this list for any weather entity, sent once on subscribing.
   List<Map<String, dynamic>>? forecast;
+  /// What a service gives back when asked to, by `domain.service`.
+  Map<String, Object?> serviceResponses = const {};
   final _out = StreamController<String>();
   final calls = <String>[];
   final sent = <Map<String, dynamic>>[];
@@ -239,7 +241,12 @@ class FakeHa implements HaTransport {
           'id': msg['id'],
           'type': 'result',
           'success': true,
-          'result': null,
+          'result': msg['return_response'] == true
+              ? {
+                  'response':
+                      serviceResponses['${msg['domain']}.${msg['service']}'],
+                }
+              : null,
         });
         if (id != null && states[id] != null && msg['domain'] == 'light') {
           final s = states[id]!;

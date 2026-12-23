@@ -261,6 +261,7 @@ class RoomLight extends StatefulWidget {
     required this.env,
     required this.dims,
     this.narrow = false,
+    this.large = false,
   });
   final CardConfig config;
   final PanelEnv env;
@@ -268,6 +269,9 @@ class RoomLight extends StatefulWidget {
 
   /// Four in a row: the name on one line, as large as fits.
   final bool narrow;
+
+  /// A tall tile, with larger words.
+  final bool large;
 
   @override
   State<RoomLight> createState() => _RoomLightState();
@@ -413,12 +417,14 @@ class _RoomLightState extends State<RoomLight> with EchoMixin, LightTap {
   Widget _face(IconData icon, String name, bool lit, String note) => Padding(
     padding: widget.narrow
         ? const EdgeInsets.fromLTRB(6, 9, 6, 5)
+        : widget.large
+        ? const EdgeInsets.fromLTRB(8, 18, 8, 14)
         : const EdgeInsets.fromLTRB(8, 9, 8, 5),
     child: Column(
       children: [
         Icon(
           icon,
-          size: 26,
+          size: widget.large ? 38 : 26,
           color: lit ? Ns.text : Ns.muted,
           shadows: lit ? Ns.shadow : null,
         ),
@@ -432,7 +438,11 @@ class _RoomLightState extends State<RoomLight> with EchoMixin, LightTap {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: lit ? Ns.text : Ns.text.withValues(alpha: .86),
-                  fontSize: widget.narrow ? 15.5 : 17,
+                  fontSize: widget.narrow
+                      ? 15.5
+                      : widget.large
+                      ? 19
+                      : 17,
                   height: 1.12,
                   fontWeight: FontWeight.w700,
                   shadows: lit ? Ns.shadow : null,
@@ -447,7 +457,7 @@ class _RoomLightState extends State<RoomLight> with EchoMixin, LightTap {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: lit ? Ns.text : Ns.muted,
-            fontSize: 13.5,
+            fontSize: widget.large ? 17 : 13.5,
             height: 1.2,
             fontWeight: FontWeight.w600,
             fontFeatures: Ns.tabular,

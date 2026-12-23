@@ -473,6 +473,17 @@ void main() {
             {'entity': 'binary_sensor.door', 'name': 'Vaiko 2 kambario durys'},
         ],
       },
+      'bath': {
+        'type': 'custom:nspanel-bath-card',
+        'lights': [
+          {'entity': 'light.l', 'name': 'Lubos'},
+          {'entity': 'light.l', 'name': 'Koridoriaus grindjuostės'},
+        ],
+        'auto': {'entity': 'switch.sw', 'name': 'Automatinė šviesa'},
+        'air': {'entity': 'sensor.t', 'name': 'Ventiliacija'},
+        'towels': {'name': 'Rankšluosčių džiovintuvas'},
+        'vacuum': {'entity': 'sensor.t', 'name': 'Siurblys'},
+      },
       'calendar': {
         'type': 'custom:nspanel-calendar-card',
         'height': 120,

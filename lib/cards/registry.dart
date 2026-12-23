@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/dashboard.dart';
 import '../ui/theme.dart';
 import 'alarm_card.dart';
+import 'bath_card.dart';
 import 'button_card.dart';
 import 'calendar_card.dart';
 import 'camera_card.dart';
@@ -33,6 +34,7 @@ bool fillsPage(CardConfig c) =>
     (cardType(c) == 'layout-card' ||
         cardType(c) == 'nspanel-room-card' && c['height'] == null ||
         cardType(c) == 'nspanel-entrance-card' && c['height'] == null ||
+        cardType(c) == 'nspanel-bath-card' && c['height'] == null ||
         cardType(c) == 'nspanel-weather-card' &&
             c['style'] == 'pro' &&
             c['height'] == null);
@@ -62,6 +64,8 @@ Widget buildCard(CardConfig c, PanelEnv env) {
       return RoomCard(config: c, env: env);
     case 'nspanel-entrance-card':
       return EntranceCard(config: c, env: env);
+    case 'nspanel-bath-card':
+      return BathCard(config: c, env: env);
     case 'nspanel-climate-card':
       return ClimateCard(config: c, env: env);
     case 'nspanel-media-card':

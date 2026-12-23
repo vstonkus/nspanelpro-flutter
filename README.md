@@ -329,6 +329,47 @@ light_mode:                       # in place of `lights`: Automatic, On, Off
   auto: script.garage_light_auto  # optional, run by Automatic; default turns the automation on
 ```
 
+`custom:nspanel-bath-card` is a bathroom on one screen, native only: tall sliders for the lights,
+their motion sensor, ventilation, a towel rail and a robot vacuum. Alone on a page it fills the
+screen; every part can be left out.
+
+```yaml
+type: custom:nspanel-bath-card
+lights:                           # up to three, as on the room card
+  - { entity: light.bath_ceiling, name: Ceiling, icon: mdi:ceiling-light }
+auto:                             # touching a light turns this off, so it stays as you left it
+  entity: automation.bath_motion
+  name: Automatic light
+  start: script.bath_light_auto   # optional, run to turn it back on; default turns it on
+air:
+  entity: select.ventilation
+  name: Ventilation
+  from: normal                    # default; the button works from this mode only
+  to: intensive                   # default
+  timer: timer.bath_ventilation   # the minutes left
+  start: script.bath_ventilation  # sets `to` and starts the timer; going back is up to you
+towels: { entity: switch.towel_rail, name: Towel rail }   # no entity: grey, "Not connected"
+vacuum:
+  entity: vacuum.robot
+  name: Vacuum
+  status: sensor.robot_status
+  battery: sensor.robot_battery
+  mode: select.robot_cleaning_mode
+  map: image.robot_map
+  care:                           # an orange wrench appears when one of these is due
+    - entity: sensor.robot_filter_time_left   # a number: due at 0 or below
+      name: Filter
+      text: Take it out and rinse it.
+      done: button.robot_reset_filter         # optional, asks once
+    - entity: sensor.robot_dock_error         # words: due unless it says ok, off or none
+      name: Dock
+      words: { water_empty: Fill the clean water tank. }
+```
+
+A press while the ventilation runs harder puts it back at once. The vacuum opens a page with the
+map; its room buttons are the names given in the Roborock app, or your own with
+`rooms: [{ id: 16, name: Kitchen }]`. The wrench opens the full text.
+
 The alarm card is the one with a keypad: when the alarm wants a code, arming or disarming
 opens one full screen, and a refused code says so and clears. It rings the built-in
 `armed`, `disarmed` and `alarm` sounds as the state changes (`sounds: false` to stop it).

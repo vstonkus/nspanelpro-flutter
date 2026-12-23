@@ -198,6 +198,60 @@ class Strings {
   String get coverTilt => _t('Tilt', 'Kantelen', 'Neigung', 'Pakreipti');
   String get coverPosition => _t('Position', 'Positie', 'Position', 'Padėtis');
 
+  // ---- bathroom ------------------------------------------------------------
+
+  String get notConnected =>
+      _t('Not connected', 'Niet aangesloten', 'Nicht angeschlossen', 'Dar neprijungta');
+  String minutes(int n) => '$n min';
+
+  // ---- vacuum --------------------------------------------------------------
+
+  /// What a robot is doing: Home Assistant's words, and a few of the more
+  /// exact ones of its maker.
+  String? vacuumDoing(String s) => switch (s) {
+    'cleaning' => _t('Cleaning', 'Zuigt', 'Reinigt', 'Valo'),
+    'docked' => _t('Docked', 'In station', 'In der Station', 'Stotelėje'),
+    'idle' => _t('Waiting', 'Wacht', 'Wartet', 'Laukia'),
+    'paused' => _t('Paused', 'Gepauzeerd', 'Pausiert', 'Pristabdytas'),
+    'returning' => _t('Going home', 'Gaat terug', 'Fährt zurück', 'Grįžta namo'),
+    'error' => _t('Error', 'Fout', 'Fehler', 'Klaida'),
+    'charging' => _t('Charging', 'Laadt op', 'Lädt', 'Įkrauna'),
+    'charging_complete' => _t('Charged', 'Opgeladen', 'Geladen', 'Įkrautas'),
+    'charger_disconnected' =>
+      _t('Not charging', 'Laadt niet', 'Lädt nicht', 'Nesikrauna'),
+    'washing_the_mop' =>
+      _t('Washing the mop', 'Wast de dweil', 'Wäscht den Mopp', 'Plauna šluostes'),
+    'emptying_the_bin' =>
+      _t('Emptying', 'Leegt het vak', 'Leert den Behälter', 'Ištuština dulkes'),
+    _ => null,
+  };
+  String get vacuumAll => _t('Clean all', 'Alles zuigen', 'Alles reinigen', 'Valyti viską');
+  String vacuumChosen(int n) =>
+      _t('Clean chosen: $n', 'Gekozen: $n', 'Auswahl: $n', 'Valyti pažymėtus: $n');
+  String get vacuumPause => _t('Pause', 'Pauze', 'Pause', 'Pauzė');
+  String get vacuumResume => _t('Resume', 'Verder', 'Weiter', 'Tęsti');
+  String get vacuumHome => _t('Home', 'Terug', 'Zurück', 'Namo');
+  String vacuumMode(String mode) => switch (mode) {
+    'vacuum' => _t('Vacuum', 'Zuigen', 'Saugen', 'Siurbti'),
+    'mop' => _t('Mop', 'Dweilen', 'Wischen', 'Plauti'),
+    _ => _t('Both', 'Beide', 'Beides', 'Abu'),
+  };
+  String vacuumPower(String speed) => switch (speed) {
+    'quiet' => _t('Quiet', 'Stil', 'Leise', 'Tyliai'),
+    'balanced' => _t('Medium', 'Middel', 'Mittel', 'Vidut.'),
+    'turbo' => _t('Strong', 'Sterk', 'Stark', 'Stipriai'),
+    _ => 'Max',
+  };
+  String get care => _t('Upkeep', 'Onderhoud', 'Wartung', 'Priežiūra');
+  String careDue(int n) => switch (n) {
+    0 => allClear,
+    _ => _t('To do: $n', 'Te doen: $n', 'Zu tun: $n', 'Reikia atlikti: $n'),
+  };
+  String hoursLeft(int n) =>
+      _t('$n h left', 'nog $n u', 'noch $n Std.', 'liko $n val.');
+  String get careDone => _t('Done', 'Gedaan', 'Erledigt', 'Atlikta');
+  String get careSure => _t('Sure?', 'Zeker?', 'Sicher?', 'Tikrai?');
+
   // ---- climate -------------------------------------------------------------
 
   String? hvacMode(String mode) => switch (mode) {
