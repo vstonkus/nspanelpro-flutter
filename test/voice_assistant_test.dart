@@ -89,10 +89,12 @@ void main() {
       token: 'good',
       states: states,
     );
+    states.listen(status); // as the dashboard does before it connects
     final ready = Completer<void>();
     conn.onReady = ready.complete;
     await conn.start();
     await ready.future;
+    await pumpEventQueue();
     io = FakeVoiceIo();
     seen = [];
     played = [];

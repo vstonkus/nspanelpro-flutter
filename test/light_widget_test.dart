@@ -62,6 +62,36 @@ Future<(FakeHa, HaStates)> mount(
 }
 
 void main() {
+  testWidgets('a tap shows at once, and goes back when the lamp never follows', (
+    tester,
+  ) async {
+    final (fake, states) = await mount(tester, ['brightness']);
+    expect(find.text('On · 50%'), findsOneWidget);
+    fake.states.remove('light.test'); // HA takes the call, the lamp is silent
+    await tester.tap(find.text('Test light'));
+    await tester.pump();
+    expect(fake.calls, ['light.turn_off {"entity_id":"light.test"}']);
+    expect(states.get('light.test')!.isOn, isTrue);
+    expect(find.text('Off'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(find.text('On · 50%'), findsOneWidget);
+  });
+
+  testWidgets('switched on by a tap, the card fills to its last level', (
+    tester,
+  ) async {
+    final (fake, _) = await mount(tester, ['brightness']);
+    await tester.tap(find.text('Test light'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Off'), findsOneWidget);
+    fake.states.remove('light.test');
+    await tester.tap(find.text('Test light'));
+    await tester.pump();
+    expect(find.text('On · 50%'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets(
     'opening details preserves the card echo over a stale HA update',
     (tester) async {
@@ -107,7 +137,7 @@ void main() {
     expect(fake.calls, isEmpty);
     await tester.tap(find.text('Test light'));
     await tester.pump();
-    expect(fake.calls, ['light.toggle {"entity_id":"light.test"}']);
+    expect(fake.calls, ['light.turn_off {"entity_id":"light.test"}']);
   });
 
   testWidgets('dialog follows external updates and disables stale actions', (

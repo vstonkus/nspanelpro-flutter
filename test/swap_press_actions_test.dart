@@ -36,7 +36,7 @@ void main() {
         }
         final g = await t.startGesture(t.getCenter(find.text('Test light')));
         await t.pump(const Duration(milliseconds: 650));
-        expect(fake.calls, ['light.toggle {"entity_id":"light.test"}']);
+        expect(fake.calls, ['light.turn_off {"entity_id":"light.test"}']);
         await g.up();
         await t.pumpAndSettle();
         expect(fake.calls.length, 1);

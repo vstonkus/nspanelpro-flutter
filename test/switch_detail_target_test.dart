@@ -134,6 +134,7 @@ void main() {
     expect(find.text('On'), findsOneWidget);
     config.value = {'entity': 'input_boolean.secondary'};
     await t.pump();
+    await t.pump(); // the new entity's state is asked for when it appears
     expect(find.text('Primary'), findsNothing);
     expect(find.text('Off'), findsOneWidget);
     await t.tap(find.text('Secondary'));

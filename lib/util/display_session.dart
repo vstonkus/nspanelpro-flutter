@@ -79,6 +79,10 @@ class DisplaySession {
   /// shown above everything, sheets and screensaver included; null for none.
   final voice = ValueNotifier<Widget?>(null);
 
+  /// The doorbell's camera, built by the dashboard and shown above everything
+  /// but the voice overlay; null for none.
+  final doorbell = ValueNotifier<Widget?>(null);
+
   /// The voice overlay covers the whole screen right now, so what is under
   /// it need not be painted.
   final voiceCovering = ValueNotifier<bool>(false);
@@ -150,6 +154,7 @@ class DisplaySession {
     controller.dispose();
     saverWeather.dispose();
     voice.dispose();
+    doorbell.dispose();
     voiceCovering.dispose();
     textScale.dispose();
     strings.dispose();

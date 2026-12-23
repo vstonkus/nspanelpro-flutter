@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 /// Local value vs. incoming state.
@@ -9,23 +11,36 @@ import 'package:flutter/widgets.dart';
 /// entity directly.
 mixin EchoMixin<T extends StatefulWidget> on State<T> {
   double? _local;
-  DateTime _localUntil = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _localTimer;
   bool dragging = false;
 
-  double display(double entityValue) {
-    if (_local != null && (dragging || DateTime.now().isBefore(_localUntil))) return _local!;
-    _local = null;
-    return entityValue;
+  double display(double entityValue) => _local ?? entityValue;
+
+  /// The value now stands for something else; what was held is not it.
+  void forgetLocal() {
+    _localTimer?.cancel();
+    if (_local != null) setState(() => _local = null);
   }
 
   /// During a drag: track the finger, no timers, no service calls.
-  void setLocal(double v) => setState(() => _local = v);
+  void setLocal(double v) {
+    _localTimer?.cancel();
+    setState(() => _local = v);
+  }
 
   /// After a change was sent: keep showing it until HA has had time to echo.
+  /// After that the card shows what is, also when the device did not follow
+  /// and HA has nothing new to say.
   void holdLocal(double v, int echoMs) {
-    setState(() {
-      _local = v;
-      _localUntil = DateTime.now().add(Duration(milliseconds: echoMs));
+    setLocal(v);
+    _localTimer = Timer(Duration(milliseconds: echoMs), () {
+      if (mounted && !dragging) setState(() => _local = null);
     });
+  }
+
+  @override
+  void dispose() {
+    _localTimer?.cancel();
+    super.dispose();
   }
 }

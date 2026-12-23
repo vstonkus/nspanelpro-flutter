@@ -36,8 +36,9 @@ class _LightSheetState extends State<LightSheet> with EchoMixin {
 
   LightControls get controls => LightControls(widget.config, widget.env);
   void _hold(double v) {
-    holdLocal(v, widget.config.intOr('echo_ms', 1500));
+    // the card's first: when both run out, this page reads the card's
     widget.onLevelChanged?.call(v);
+    holdLocal(v, widget.config.intOr('echo_ms', 1500));
   }
 
   void _preset(CardConfig p) {

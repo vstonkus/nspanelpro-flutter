@@ -24,6 +24,7 @@ class Settings {
     this.brightness,
     this.voice,
     this.volumes,
+    this.doorbell,
     int textSize = 100,
     this.language = '',
     this.haLanguage = '',
@@ -82,6 +83,18 @@ class Settings {
   /// The mix, in percent of the speaker's volume: {notifications, speech,
   /// assistant}. Also under `volumes` in setup.json.
   Map<String, dynamic>? volumes;
+
+  /// Doorbell: {entity, camera, seconds}. When `entity` (a binary_sensor)
+  /// goes from off to on, `camera` fills the screen. Null = none. Also under
+  /// `doorbell` in setup.json.
+  Map<String, dynamic>? doorbell;
+
+  String get doorbellEntity => doorbell?['entity']?.toString().trim() ?? '';
+  String get doorbellCamera => doorbell?['camera']?.toString().trim() ?? '';
+  int get doorbellSeconds =>
+      ((doorbell?['seconds'] as num?)?.round() ?? 30).clamp(5, 600);
+  bool get hasDoorbell =>
+      doorbellEntity.contains('.') && doorbellCamera.contains('.');
 
   int _volume(String key, int fallback) =>
       ((volumes?[key] as num?)?.round() ?? fallback).clamp(0, 100);
@@ -200,6 +213,7 @@ class Settings {
   static const _kBrightness = 'brightness';
   static const _kVoice = 'voice';
   static const _kVolumes = 'volumes';
+  static const _kDoorbell = 'doorbell';
   static const _kTextSize = 'text_size';
   static const _kLanguage = 'language';
   static const _kHaLanguage = 'ha_language';
@@ -296,6 +310,11 @@ class Settings {
                 ? (j['volumes'] as Map).cast<String, dynamic>()
                 : null)
           : current?.volumes,
+      doorbell: j.containsKey('doorbell')
+          ? (j['doorbell'] is Map
+                ? (j['doorbell'] as Map).cast<String, dynamic>()
+                : null)
+          : current?.doorbell,
       textSize: (j['text_size'] as num?)?.toInt() ?? current?.textSize ?? 100,
       language: j.containsKey('language')
           ? _languageSetting(j['language']?.toString())
@@ -329,6 +348,7 @@ class Settings {
       brightness: _map(p, _kBrightness),
       voice: _map(p, _kVoice),
       volumes: _map(p, _kVolumes),
+      doorbell: _map(p, _kDoorbell),
       textSize: p.getInt(_kTextSize) ?? 100,
       language: p.getString(_kLanguage) ?? '',
       haLanguage: p.getString(_kHaLanguage) ?? '',
@@ -357,6 +377,7 @@ class Settings {
       _kBrightness: brightness,
       _kVoice: voice,
       _kVolumes: volumes,
+      _kDoorbell: doorbell,
     };
     for (final e in maps.entries) {
       if (e.value == null) {
@@ -392,6 +413,7 @@ class Settings {
     await p.remove(_kBrightness);
     await p.remove(_kVoice);
     await p.remove(_kVolumes);
+    await p.remove(_kDoorbell);
   }
 
   /// The dashboard's url_path, however it was typed. People paste what the

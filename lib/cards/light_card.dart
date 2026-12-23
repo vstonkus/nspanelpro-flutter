@@ -12,6 +12,7 @@ import 'env.dart';
 import 'light_capabilities.dart';
 import 'light_controls.dart';
 import 'light_sheet.dart';
+import 'light_tap.dart';
 
 class LightCard extends StatefulWidget {
   const LightCard({super.key, required this.config, required this.env});
@@ -22,17 +23,23 @@ class LightCard extends StatefulWidget {
   State<LightCard> createState() => _LightCardState();
 }
 
-class _LightCardState extends State<LightCard> with EchoMixin {
+class _LightCardState extends State<LightCard> with EchoMixin, LightTap {
   Strings get tr => L.of(context);
 
   CardConfig get c => widget.config;
   String get entity => c.str('entity') ?? '';
-  int get echoMs => c.intOr('echo_ms', 1500);
 
+  @override
   LightControls get controls => LightControls(c, widget.env);
   HaState? get current => controls.current;
   LightCapabilities get capabilities => controls.capabilities;
   List<CardConfig> get presets => controls.presets(tr);
+
+  @override
+  void didUpdateWidget(LightCard old) {
+    super.didUpdateWidget(old);
+    if (old.config['entity'] != c['entity']) forgetTap();
+  }
 
   void _applyPreset(CardConfig p) {
     if (!capabilities.allowsPreset(current, p)) return;
@@ -67,8 +74,7 @@ class _LightCardState extends State<LightCard> with EchoMixin {
       builder: (context, s, _) {
         final caps = LightCapabilities(s);
         final broken = !caps.available;
-        final on = s?.isOn ?? false;
-        final v = display(controls.entityValue(s));
+        final (:on, level: v) = shownLight(s);
         final pct = (v * 100).round();
         final showPresets =
             c.boolOr('show_presets', true) && presets.isNotEmpty;
@@ -107,9 +113,9 @@ class _LightCardState extends State<LightCard> with EchoMixin {
               : const [],
           onTap: c.boolOr('swap_press_actions', false)
               ? _details
-              : () => controls.call('toggle'),
+              : toggleLight,
           onLongPress: c.boolOr('swap_press_actions', false)
-              ? () => controls.call('toggle')
+              ? toggleLight
               : _details,
           onDragValue: !caps.brightness
               ? null

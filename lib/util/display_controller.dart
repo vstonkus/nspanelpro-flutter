@@ -26,12 +26,15 @@ class DisplayController extends ChangeNotifier {
   bool _disposed = false, _forced = false, _nearBlocked = false;
   bool _observed = false, _busy = false;
   bool _wantDark = false;
+  bool _held = false, _wasSaving = false, _wasOff = false;
+  int _heldSerial = 0;
   int _generation = 0;
   Timer? _idle, _darkTimer;
   ScreensaverConfig get effective => config ?? const ScreensaverConfig();
   bool get canIdle =>
       enabled &&
       foreground &&
+      !_held &&
       fingers == 0 &&
       !(effective.keepAwakeOnProximity && near && !_nearBlocked);
 
@@ -134,6 +137,7 @@ class DisplayController extends ChangeNotifier {
       _screenOnForSaver = false;
       unawaited(driver.holdCpu(false));
     } else if (kind == 'wake' ||
+        (_held && !wasForeground) ||
         (screenOn && !wasOn) ||
         (initial && screenOn)) {
       wake();
@@ -189,6 +193,38 @@ class DisplayController extends ChangeNotifier {
     if (interactive && !_busy) unawaited(driver.holdCpu(false));
     _arm();
     notifyListeners();
+  }
+
+  /// Awake, and kept so until [release]: something on the panel has to be
+  /// seen now (the doorbell). A second hold only starts the same one again.
+  void hold(String why) {
+    if (_disposed) return;
+    if (!_held) {
+      _held = true;
+      _wasSaving = saving;
+      _wasOff = !interactive;
+    }
+    _heldSerial = touchSerial;
+    wake(why);
+  }
+
+  /// Back to what it was: dark again at once if it was dark and nobody
+  /// touched it meanwhile, otherwise the normal idle time from here.
+  void release({required bool touched}) {
+    if (_disposed || !_held) return;
+    _held = false;
+    final untouched = !touched && touchSerial == _heldSerial;
+    if (saving || !untouched || !(_wasSaving || _wasOff)) {
+      _arm();
+    } else if (_wasOff && !effective.sleep) {
+      // Something else turned the screen off (NSPanel Tools, an automation);
+      // no sleep of our own would do it again.
+      _wantDark = true;
+      _generation++;
+      _reconcile();
+    } else {
+      sleep(force: true);
+    }
   }
 
   void sleep({bool force = false}) {

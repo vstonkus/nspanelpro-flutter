@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../util/color.dart';
+import 'hold.dart';
 import 'theme.dart';
 
 class ChipSpec {
@@ -125,18 +126,19 @@ class _FillCardState extends State<FillCard> {
     return Listener(
       onPointerDown: (_) { _cancelled = false; },
       onPointerCancel: (_) { _cancelled = true; },
+      child: Hold(
+      onHold: _interactive && widget.onLongPress != null
+          ? () {
+              HapticFeedback.mediumImpact();
+              widget.onLongPress!();
+            }
+          : null,
       child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _interactive && widget.onTap != null
           ? () {
               HapticFeedback.lightImpact();
               widget.onTap!();
-            }
-          : null,
-      onLongPress: _interactive && widget.onLongPress != null
-          ? () {
-              HapticFeedback.mediumImpact();
-              widget.onLongPress!();
             }
           : null,
       onVerticalDragStart: canDrag ? _onDragStart : null,
@@ -215,6 +217,7 @@ class _FillCardState extends State<FillCard> {
             ],
           ),
         ),
+      ),
       ),
       ),
     );
@@ -343,7 +346,11 @@ class _Chip extends StatelessWidget {
   final Color bg;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
+  Widget build(BuildContext context) => Hold(
+        // Claim the gestures the card would otherwise take from a chip: a
+        // drag or hold that starts on a button should not move the level.
+        onHold: () {},
+        child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: spec.disabled
             ? () {} // Claim the tap so it cannot toggle the card underneath.
@@ -351,10 +358,7 @@ class _Chip extends StatelessWidget {
                 HapticFeedback.lightImpact();
                 spec.onTap();
               },
-        // Claim the gestures the card would otherwise take from a chip: a
-        // drag or hold that starts on a button should not move the level.
         onVerticalDragStart: (_) {},
-        onLongPress: () {},
         child: Opacity(
           opacity: spec.disabled ? .35 : 1,
           child: Container(
@@ -369,5 +373,6 @@ class _Chip extends StatelessWidget {
                     style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
           ),
         ),
+      ),
       );
 }

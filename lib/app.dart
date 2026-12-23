@@ -16,6 +16,7 @@ import 'l10n/strings.dart';
 import 'util/auto_brightness.dart';
 import 'util/device.dart';
 import 'util/display_session.dart';
+import 'util/doorbell.dart';
 import 'util/text_scale.dart';
 import 'util/frames.dart';
 import 'util/return_to_front.dart';
@@ -29,6 +30,7 @@ import 'ui/motion.dart';
 import 'ui/page_scope.dart';
 import 'ui/pager.dart';
 import 'ui/display_overlay.dart';
+import 'ui/doorbell_overlay.dart';
 import 'ui/saver_weather.dart';
 import 'ui/setup_screen.dart';
 import 'ui/sheet.dart';
@@ -98,6 +100,10 @@ class _NsPanelAppState extends State<NsPanelApp> {
         },
       ),
       ),
+          ),
+          ValueListenableBuilder<Widget?>(
+            valueListenable: _display.doorbell,
+            builder: (context, overlay, _) => overlay ?? const SizedBox.shrink(),
           ),
           ValueListenableBuilder<Widget?>(
             valueListenable: _display.voice,
@@ -229,9 +235,12 @@ class _DashboardState extends State<Dashboard> {
   late final PanelEnv _env;
   List<PanelPage> _pages = const [];
   PagerOptions _pager = const PagerOptions();
+
+  /// The config the pages were built from, as HA sent it.
+  String? _shownConfig;
+
   /// Worded at draw time, so a language change re-words it too.
   String Function(Strings t)? _error;
-  Future<void> Function()? _unsubLovelace;
   int _lovelaceGen = -1;
 
   // screensaver: the dashboard card wins, then setup.json, then none
@@ -310,6 +319,7 @@ class _DashboardState extends State<Dashboard> {
         final cfg = (jsonDecode(cached) as Map).cast<String, dynamic>();
         _pages = pagesFromLovelace(cfg);
         _pager = pagerOptionsFromLovelace(cfg);
+        _shownConfig = cached;
         _scheduleWarmup();
         _saverFromDashboard = ScreensaverConfig.findInLovelace(cfg);
       } catch (_) {
@@ -333,6 +343,7 @@ class _DashboardState extends State<Dashboard> {
         _applyPopupTimeout();
         _configureDisplay();
         _displayChanged();
+        _startDoorbell();
       }
     });
     _announcer = Announcer(settings: widget.settings, conn: _conn);
@@ -345,6 +356,10 @@ class _DashboardState extends State<Dashboard> {
       playAndWait: _announcer.playAndWait,
       stopPlaying: _announcer.stop,
     )..state.addListener(_voiceChanged);
+    if (widget.settings.voiceStatusEntity.isNotEmpty) {
+      _voiceStatus = _states.listen(widget.settings.voiceStatusEntity)
+        ..addListener(_voiceStatusChanged);
+    }
     // host and user only - the password never goes anywhere near a log
     debugPrint(
       widget.settings.hasMqtt
@@ -356,6 +371,39 @@ class _DashboardState extends State<Dashboard> {
   }
 
   // ---- the panel as a Home Assistant device, over MQTT ---------------------
+
+  Doorbell? _doorbell;
+
+  void _startDoorbell() {
+    final s = widget.settings;
+    if (!s.hasDoorbell) return;
+    final bell = Doorbell(
+      states: _states,
+      entity: s.doorbellEntity,
+      show: Duration(seconds: s.doorbellSeconds),
+      display: widget.display.controller,
+      bringToFront: Device.bringToFront,
+    );
+    _doorbell = bell;
+    // asked for now, so its name is there when the bell rings
+    _states.listen(s.doorbellCamera);
+    widget.display.doorbell.value = DoorbellOverlay(
+      doorbell: bell,
+      camera: s.doorbellCamera,
+      env: _env,
+    );
+    debugPrint('doorbell: ${s.doorbellEntity} shows ${s.doorbellCamera}');
+  }
+
+  /// The helper's state comes after the connection is ready; the report on
+  /// connect skips an entity it does not know yet.
+  ValueNotifier<HaState?>? _voiceStatus;
+  bool _voiceStatusKnown = false;
+  void _voiceStatusChanged() {
+    final known = _voiceStatus?.value != null;
+    if (known && !_voiceStatusKnown) _voice.report();
+    _voiceStatusKnown = known;
+  }
 
   late final Announcer _announcer;
   late final VoiceAssistant _voice;
@@ -492,7 +540,10 @@ class _DashboardState extends State<Dashboard> {
               key: ValueKey(shown[k]),
               index: k,
               animate: animate,
-              child: buildCard(p.cards[shown[k]], _env),
+              // its own layer: one card changing does not repaint the page
+              child: RepaintBoundary(
+                child: buildCard(p.cards[shown[k]], _env),
+              ),
             ),
           ],
         ],
@@ -752,11 +803,15 @@ class _DashboardState extends State<Dashboard> {
     _lightSub?.cancel();
     _mqtt?.dispose();
     _voice.state.removeListener(_voiceChanged);
+    _voiceStatus?.removeListener(_voiceStatusChanged);
     // after the frame: the app root listens, and the tree is locked now
     final display = widget.display;
+    final bell = _doorbell;
     scheduleMicrotask(() {
       display.voice.value = null;
       display.voiceCovering.value = false;
+      display.doorbell.value = null;
+      bell?.dispose();
     });
     _voice.dispose();
     _announcer.dispose();
@@ -764,7 +819,6 @@ class _DashboardState extends State<Dashboard> {
     _returner.dispose();
     widget.display.controller.removeListener(_displayChanged);
     _conn.status.removeListener(_onStatus);
-    _unsubLovelace?.call();
     _unsubLanguage?.call();
     _conn.dispose();
     super.dispose();
@@ -779,10 +833,33 @@ class _DashboardState extends State<Dashboard> {
   Future<void> _loadConfig() async {
     final path = widget.settings.dashboardPath;
     try {
+      // Edit the dashboard in HA and the panel follows. Subscriptions die
+      // with the socket, so this is per connection, not once: a panel that
+      // had lost HA for a minute used to stop following edits for good.
+      // Before the fetch, so an edit in between is not missed.
+      if (_lovelaceGen != _conn.generation) {
+        _lovelaceGen = _conn.generation;
+        unawaited(
+          _conn
+              .subscribe({
+                'type': 'subscribe_events',
+                'event_type': 'lovelace_updated',
+              }, _onLovelaceUpdated)
+              .then<void>((_) {})
+              .catchError(
+                (Object e) => debugPrint('lovelace_updated refused: $e'),
+              ),
+        );
+      }
       final cfg = await _conn.fetchLovelace(path);
-      final pages = pagesFromLovelace(cfg);
       if (!mounted) return;
+      final raw = jsonEncode(cfg);
+      // The usual case, on every start and reconnect: the dashboard is the
+      // one already on screen. Nothing to rebuild, warm up or write.
+      if (raw == _shownConfig && _error == null) return;
+      final pages = pagesFromLovelace(cfg);
       setState(() {
+        _shownConfig = raw;
         _pages = pages;
         _pager = pagerOptionsFromLovelace(cfg);
         _scheduleWarmup();
@@ -795,22 +872,23 @@ class _DashboardState extends State<Dashboard> {
             ? (t) => t.noCards(path.isEmpty ? t.defaultDashboardShort : path)
             : null;
       });
-      await widget.settings.cacheConfig(jsonEncode(cfg));
-      // Edit the dashboard in HA and the panel follows. Subscriptions die
-      // with the socket, so this is per connection, not once: a panel that
-      // had lost HA for a minute used to stop following edits for good.
-      if (_lovelaceGen != _conn.generation) {
-        _lovelaceGen = _conn.generation;
-        _unsubLovelace = await _conn.subscribe({
-          'type': 'subscribe_events',
-          'event_type': 'lovelace_updated',
-        }, (_) => _loadConfig());
-      }
+      await widget.settings.cacheConfig(raw);
     } catch (e) {
       final msg = await _explain(path, e);
       if (!mounted) return;
       setState(() => _error = msg);
     }
+  }
+
+  /// HA says which dashboard was edited; the others are not on this panel.
+  void _onLovelaceUpdated(dynamic ev) {
+    final data = ev is Map ? ev['data'] : null;
+    if (data is Map && data.containsKey('url_path')) {
+      final edited = data['url_path']?.toString() ?? '';
+      final own = widget.settings.dashboardPath;
+      if (edited != own && !(own.isEmpty && edited == 'lovelace')) return;
+    }
+    _loadConfig();
   }
 
   /// "Not found" from lovelace/config means one of two different things, and

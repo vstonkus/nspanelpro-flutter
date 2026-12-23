@@ -180,12 +180,20 @@ class FakeHa implements HaTransport {
               ? {'type': 'auth_ok', 'ha_version': 'test'}
               : {'type': 'auth_invalid', 'message': 'invalid access token'},
         );
-      case 'get_states':
+      case 'subscribe_entities':
+        final id = msg['id'] as int;
+        final ids = (msg['entity_ids'] as List).cast<String>();
+        _entitySubs[id] = ids;
+        _emit({'id': id, 'type': 'result', 'success': true, 'result': null});
         _emit({
-          'id': msg['id'],
-          'type': 'result',
-          'success': true,
-          'result': states.values.toList(),
+          'id': id,
+          'type': 'event',
+          'event': {
+            'a': {
+              for (final e in ids)
+                if (states[e] != null) e: _compressed(e),
+            },
+          },
         });
       case 'subscribe_events':
         _subs[msg['id'] as int] = msg['event_type'] as String;
@@ -409,17 +417,62 @@ class FakeHa implements HaTransport {
     });
   }
 
+  final _entitySubs = <int, List<String>>{};
+  final _last = <String, Map<String, dynamic>>{};
+
+  Map<String, dynamic> _compressed(String id) {
+    final now = <String, dynamic>{
+      's': states[id]!['state'],
+      'a': {...states[id]!['attributes'] as Map},
+      'c': 'ctx',
+      'lc': 1.0,
+    };
+    _last[id] = now;
+    return now;
+  }
+
+  /// The entity changed (or, with its state taken out of [states], went
+  /// away): the difference, to the subscriptions that follow it.
   void push(String id) {
-    for (final e in _subs.entries) {
-      if (e.value != 'state_changed') continue;
-      _emit({
-        'id': e.key,
-        'type': 'event',
-        'event': {
-          'event_type': 'state_changed',
-          'data': {'entity_id': id, 'new_state': states[id], 'old_state': null},
-        },
-      });
+    for (final e in _entitySubs.entries.toList()) {
+      if (!e.value.contains(id)) continue;
+      final was = _last[id];
+      final Map<String, dynamic> event;
+      if (states[id] == null) {
+        _last.remove(id);
+        event = {
+          'r': [id],
+        };
+      } else if (was == null) {
+        event = {
+          'a': {id: _compressed(id)},
+        };
+      } else {
+        final now = _compressed(id);
+        final a = now['a'] as Map, b = was['a'] as Map;
+        final set = {
+          for (final k in a.keys)
+            if (!b.containsKey(k) || jsonEncode(b[k]) != jsonEncode(a[k]))
+              k: a[k],
+        };
+        final gone = [
+          for (final k in b.keys)
+            if (!a.containsKey(k)) k,
+        ];
+        event = {
+          'c': {
+            id: {
+              '+': {
+                if (now['s'] != was['s']) 's': now['s'],
+                if (set.isNotEmpty) 'a': set,
+                'lu': 2.0,
+              },
+              if (gone.isNotEmpty) '-': {'a': gone},
+            },
+          },
+        };
+      }
+      _emit({'id': e.key, 'type': 'event', 'event': event});
     }
   }
 
@@ -456,22 +509,63 @@ void main() {
 
   tearDown(() => conn.dispose());
 
-  test('auths, seeds every state, and reports online', () async {
-    final ready = Completer<void>();
-    conn.onReady = ready.complete;
+  test('asks for the entities in use, and for nothing else', () async {
+    states.listen('light.a');
+    states.listen('sensor.t');
     await conn.start();
-    await ready.future.timeout(const Duration(seconds: 2));
+    await pumpEventQueue();
 
     expect(conn.status.value, HaStatus.online);
     expect(states.get('light.a')?.isOn, isTrue);
+    expect(states.get('light.a')?.numAttr('brightness'), 173);
     expect(states.get('sensor.t')?.numeric, 21.4);
     expect(fake.sent.first['type'], 'auth');
+    expect(fake.sent.any((m) => m['type'] == 'get_states'), isFalse);
     expect(
-      fake.sent
-          .where((m) => m['type'] == 'subscribe_events')
-          .single['event_type'],
-      'state_changed',
+      fake.sent.where((m) => m['type'] == 'subscribe_entities').single['entity_ids'],
+      ['light.a', 'sensor.t'],
     );
+  });
+
+  test('an entity first used later is asked for then, together', () async {
+    states.listen('light.a');
+    await conn.start();
+    await pumpEventQueue();
+    states.listen('sensor.t');
+    states.get('light.b');
+    states.listen('sensor.t');
+    await pumpEventQueue();
+    final asked = fake.sent.where((m) => m['type'] == 'subscribe_entities').toList();
+    expect(asked.length, 2);
+    expect(asked.last['entity_ids'], ['sensor.t', 'light.b']);
+    expect(states.get('sensor.t')?.state, '21.4');
+    expect(states.get('light.b'), isNull);
+  });
+
+  test('attributes that go away go, and a removed entity is null', () async {
+    final n = states.listen('light.a');
+    await conn.start();
+    await pumpEventQueue();
+    (fake.states['light.a']!['attributes'] as Map).remove('brightness');
+    fake.push('light.a');
+    await pumpEventQueue();
+    expect(n.value!.attributes, {'friendly_name': 'A'});
+    expect(n.value!.state, 'on');
+    fake.states.remove('light.a');
+    fake.push('light.a');
+    await pumpEventQueue();
+    expect(n.value, isNull);
+  });
+
+  test('a change nothing draws does not notify', () async {
+    var n = 0;
+    states.listen('light.a').addListener(() => n++);
+    await conn.start();
+    await pumpEventQueue();
+    expect(n, 1);
+    fake.push('light.a'); // only last_updated moved
+    await pumpEventQueue();
+    expect(n, 1);
   });
 
   test(
@@ -505,8 +599,11 @@ void main() {
   test('an untouched entity never notifies', () async {
     final ready = Completer<void>();
     conn.onReady = ready.complete;
+    states.listen('sensor.t');
+    states.listen('light.a');
     await conn.start();
     await ready.future;
+    await pumpEventQueue();
 
     var sensorNotified = 0;
     states.listen('sensor.t').addListener(() => sensorNotified++);
@@ -531,7 +628,7 @@ void main() {
     'each connection is a new generation, and onReady runs on every one',
     () async {
       var fake = FakeHa({'light.a': st('light.a', 'on', {})});
-      final states = HaStates();
+      final states = HaStates()..listen('light.a')..listen('light.gone');
       var readies = 0;
       final conn = HaConnection(
         transportFactory: () async => fake,
@@ -553,9 +650,9 @@ void main() {
       expect(readies, 2);
       expect(
         fake.sent
-            .where((m) => m['type'] == 'subscribe_events')
-            .single['event_type'],
-        'state_changed',
+            .where((m) => m['type'] == 'subscribe_entities')
+            .single['entity_ids'],
+        ['light.a', 'light.gone'],
         reason: 'the new socket has to be subscribed again',
       );
       unawaited(conn.dispose());

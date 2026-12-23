@@ -7,6 +7,7 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 
 import '../config/dashboard.dart';
 import '../ha/states.dart';
+import '../ui/hold.dart';
 import '../ui/info_shell.dart';
 import '../ui/sheet.dart';
 import '../ui/theme.dart';
@@ -223,18 +224,19 @@ class _SwitchCardState extends State<SwitchCard> {
       'swap_press_actions',
       c.boolOr('swap_press_actions', false),
     );
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: swap ? () => _details(sw) : (broken ? null : () => _press(sw)),
+    return Hold(
       // Recognize even a disabled hold, so releasing it cannot become a tap.
       // Flutter's gesture arena gives horizontal drags back to the pager.
-      onLongPress: () {
+      onHold: () {
         if (swap) {
           if (!broken) _press(sw);
         } else {
           _details(sw);
         }
       },
+      child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: swap ? () => _details(sw) : (broken ? null : () => _press(sw)),
       child: Opacity(
         opacity: broken ? .45 : 1,
         child: Container(
@@ -280,6 +282,7 @@ class _SwitchCardState extends State<SwitchCard> {
           ),
         ),
       ),
+    ),
     );
   }
 }

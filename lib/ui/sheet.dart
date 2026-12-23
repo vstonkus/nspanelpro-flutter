@@ -76,8 +76,8 @@ Future<void> showControlSheetBuilder(
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: true,
-      transitionDuration: const Duration(milliseconds: 180),
-      reverseTransitionDuration: const Duration(milliseconds: 140),
+      transitionDuration: const Duration(milliseconds: 90),
+      reverseTransitionDuration: const Duration(milliseconds: 90),
       transitionsBuilder: (_, a, _, child) =>
           FadeTransition(opacity: a, child: child),
       pageBuilder: (ctx, _, _) => AutoClose(child: builder(ctx)),

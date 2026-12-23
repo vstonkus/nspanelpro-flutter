@@ -13,16 +13,17 @@ typedef TransportFactory = Future<HaTransport> Function();
 
 /// The Home Assistant websocket, and nothing else.
 ///
-/// A port of kiosk/app.js from the cards repo, which was verified against a
-/// fake HA speaking the real protocol: auth handshake, get_states, a
-/// state_changed subscription, call_service, and generic subscribeMessage for
-/// the weather forecast. Reconnects with backoff.
+/// Auth handshake, a `subscribe_entities` for exactly the entities the panel
+/// looks at, call_service, and generic subscribeMessage for the weather
+/// forecast. Reconnects with backoff.
 class HaConnection {
   HaConnection({
     required this.transportFactory,
     required this.token,
     required this.states,
-  });
+  }) {
+    states.onWanted = _entitiesWanted;
+  }
 
   final TransportFactory transportFactory;
   final String token;
@@ -30,8 +31,9 @@ class HaConnection {
 
   final ValueNotifier<HaStatus> status = ValueNotifier(HaStatus.connecting);
 
-  /// Called after every successful auth + state seed, so the app can (re)load
-  /// the dashboard config on each reconnect.
+  /// Called after every successful auth, so the app can (re)load the
+  /// dashboard config on each reconnect. It does not wait for the states:
+  /// the two are asked for at the same time.
   void Function()? onReady;
 
   HaTransport? _t;
@@ -86,6 +88,8 @@ class HaConnection {
     }
     _pending.clear();
     _subs.clear();
+    _awaitingFirst.clear();
+    _subscribed.clear();
   }
 
   void _retry() {
@@ -116,8 +120,12 @@ class HaConnection {
       case 'auth_ok':
         _authed = true;
         _backoff = const Duration(seconds: 1);
+        generation++;
+        _subscribed.clear();
+        // entities first: they are what the cards on screen are waiting for
+        _syncEntities();
         status.value = HaStatus.online;
-        _seed();
+        onReady?.call();
       case 'result':
         final c = _pending.remove(msg['id']);
         if (c == null) return;
@@ -188,34 +196,72 @@ class HaConnection {
         });
   }
 
-  /// get_states once, then every state_changed. Not subscribe_entities: its
-  /// compressed diff format is more code to get right, and a panel's handful
-  /// of cards filters client-side cheaply.
-  Future<void> _seed() async {
-    try {
-      final list = await send({'type': 'get_states'}) as List;
-      states.replaceAll({
-        for (final s in list.cast<Map>())
-          s['entity_id'] as String: HaState.fromJson(s.cast<String, dynamic>()),
-      });
-      await subscribe(
-        {'type': 'subscribe_events', 'event_type': 'state_changed'},
-        (ev) {
-          final d = (ev as Map?)?['data'];
-          if (d is! Map) return;
-          final id = d['entity_id'];
-          if (id is! String) return;
-          final ns = d['new_state'];
+  /// What this socket is subscribed to already.
+  final _subscribed = <String>{};
+  bool _syncQueued = false;
+
+  /// A card on a page built later asks for its entity then. Gathered for a
+  /// microtask, so a page of cards is one request.
+  void _entitiesWanted() {
+    if (!_authed || _syncQueued) return;
+    _syncQueued = true;
+    scheduleMicrotask(() {
+      _syncQueued = false;
+      _syncEntities();
+    });
+  }
+
+  /// Subscribes to the wanted entities this socket does not follow yet. HA
+  /// answers with their states and then sends only what changes in them, so
+  /// the rest of the house never reaches the panel.
+  void _syncEntities() {
+    if (!_authed) return;
+    final ids = states.wanted.difference(_subscribed).toList();
+    if (ids.isEmpty) return;
+    _subscribed.addAll(ids);
+    final of = generation;
+    subscribe(
+      {'type': 'subscribe_entities', 'entity_ids': ids},
+      (ev) => _onEntities(ev, ids),
+    ).then<void>((_) {}).catchError((Object e) {
+      debugPrint('subscribe_entities failed: $e');
+      // a dead socket subscribes again when it is back
+      if (of == generation) _subscribed.removeAll(ids);
+    });
+    _awaitingFirst.add(ids);
+  }
+
+  /// Subscriptions whose first event, the states as they are, is still due.
+  final _awaitingFirst = <List<String>>{};
+
+  void _onEntities(dynamic ev, List<String> ids) {
+    if (ev is! Map) return;
+    final added = ev['a'], changed = ev['c'], removed = ev['r'];
+    if (added is Map) {
+      for (final e in added.entries) {
+        if (e.value is Map) {
           states.update(
-            id,
-            ns is Map ? HaState.fromJson(ns.cast<String, dynamic>()) : null,
+            e.key as String,
+            HaState.compressed(e.key as String, e.value as Map),
           );
-        },
-      );
-      generation++;
-      onReady?.call();
-    } catch (e) {
-      debugPrint('seed failed: $e');
+        }
+      }
+    }
+    if (_awaitingFirst.remove(ids)) {
+      // gone from HA while the panel was away
+      for (final id in ids) {
+        if (added is! Map || !added.containsKey(id)) states.update(id, null);
+      }
+    }
+    if (changed is Map) {
+      for (final e in changed.entries) {
+        if (e.value is Map) states.applyDiff(e.key as String, e.value as Map);
+      }
+    }
+    if (removed is List) {
+      for (final id in removed) {
+        states.update(id as String, null);
+      }
     }
   }
 

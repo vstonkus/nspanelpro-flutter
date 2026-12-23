@@ -14,9 +14,9 @@ import 'connection_test.dart' show FakeHa, st;
 
 HaStates _states(Map<String, String> s) {
   final st = HaStates();
-  st.replaceAll({
-    for (final e in s.entries) e.key: HaState(entityId: e.key, state: e.value, attributes: const {}),
-  });
+  for (final e in s.entries) {
+    st.update(e.key, HaState(entityId: e.key, state: e.value, attributes: const {}));
+  }
   return st;
 }
 
