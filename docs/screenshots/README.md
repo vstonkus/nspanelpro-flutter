@@ -20,6 +20,16 @@ Components marked 🧪 are finished but not in `main` yet.
 </tr>
 </table>
 
+## Entrance page
+
+<table>
+<tr>
+<td align="center" valign="top"><img src="entrance.png" width="260" alt="Garage, gate, lights and an open door mode"><br>Garage, gate, lights and an open door mode 🧪</td>
+<td align="center" valign="top"><img src="entrance-closed.png" width="260" alt="Everything shut"><br>Everything shut 🧪</td>
+<td align="center" valign="top"><img src="garage.png" width="260" alt="Tap the garage: door, half open, vent, light"><br>Tap the garage: door, half open, vent, light 🧪</td>
+</tr>
+</table>
+
 ## Weather, clock and screensaver
 
 <table>
@@ -81,6 +91,7 @@ Components marked 🧪 are finished but not in `main` yet.
 <table>
 <tr>
 <td align="center" valign="top"><img src="room-tall.png" width="260" alt="Room page"><br>Room page 🧪</td>
+<td align="center" valign="top"><img src="entrance-tall.png" width="260" alt="Entrance page"><br>Entrance page 🧪</td>
 <td align="center" valign="top"><img src="weather-page-tall.png" width="260" alt="Weather"><br>Weather 🧪</td>
 </tr>
 </table>
