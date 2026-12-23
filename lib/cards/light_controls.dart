@@ -41,12 +41,47 @@ class LightControls {
     final explicit = parseHex(c.str('accent'));
     if (explicit != null) return explicit;
     if (c.boolOr('follow_color', true) && s != null && s.isOn) {
+      final own = parseHex(activeEffect(s)?.str('color'));
+      if (own != null) {
+        return readableTint([own.r * 255, own.g * 255, own.b * 255]);
+      }
       final rgb = s.attributes['rgb_color'];
       if (rgb is List && rgb.length >= 3 && rgb.every((x) => x is num)) {
         return readableTint(rgb.cast<num>());
       }
     }
     return Ns.amber;
+  }
+
+  /// The preset whose `effect` is running now. Its `color` is what the lamp
+  /// shows: `rgb_color` does not follow effects on every lamp.
+  CardConfig? activeEffect(HaState? s) {
+    final now = s?.isOn == true ? s!.attributes['effect'] : null;
+    if (now == null) return null;
+    return c.maps('presets').where((p) => p['effect'] == now).firstOrNull;
+  }
+
+  /// The config for the lamp's page. White lights that can be warm or cool
+  /// get those there, inside what the lamp can do; the others keep the three
+  /// levels.
+  CardConfig sheetConfig(Strings tr) {
+    final s = current;
+    if (c['presets'] is List || !capabilities.temperature) return c;
+    final lo = s?.numAttr('min_color_temp_kelvin') ?? 2700;
+    final hi = s?.numAttr('max_color_temp_kelvin') ?? 6500;
+    CardConfig at(String name, double k) => {
+      'name': name,
+      'icon': 'mdi:thermometer',
+      'color_temp_kelvin': k.clamp(lo, hi).round(),
+    };
+    return {
+      ...c,
+      'presets': [
+        at(tr.lightWarm, 2700),
+        at(tr.lightNeutral, 4000),
+        at(tr.lightCool, 6500),
+      ],
+    };
   }
 
   Future<void> call(String service, [Map<String, dynamic>? data]) async {

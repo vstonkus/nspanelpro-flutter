@@ -169,7 +169,12 @@ class ControlSheet extends StatefulWidget {
     this.format,
     this.onInput,
     this.onCommit,
+    this.detail,
   });
+
+  /// The page's own controls in place of [actions]: the number and its − and
+  /// + move up into one row, and this gets everything below it.
+  final Widget? detail;
 
   /// What the slider reads, from its 0..1 value; a percentage without one.
   final String Function(double)? format;
@@ -257,7 +262,11 @@ class _SheetState extends State<ControlSheet> {
                 ),
                 const SizedBox(height: 14),
                 Expanded(
-                  child: widget.showLevel ? _levelBody() : _toggleBody(),
+                  child: widget.detail != null
+                      ? _detailBody(widget.detail!)
+                      : widget.showLevel
+                      ? _levelBody()
+                      : _toggleBody(),
                 ),
               ],
             ),
@@ -284,21 +293,7 @@ class _SheetState extends State<ControlSheet> {
               children: [
                 SizedBox(
                   height: 76,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      widget.format?.call(_v) ?? '${(_v * 100).round()}%',
-                      style: const TextStyle(
-                        color: Ns.text,
-                        fontSize: 68,
-                        height: 1,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -1.5,
-                        fontFeatures: Ns.tabular,
-                      ),
-                    ),
-                  ),
+                  child: _number(),
                 ),
                 const SizedBox(height: 10),
                 SizedBox(height: 72, child: _stepper()),
@@ -307,6 +302,60 @@ class _SheetState extends State<ControlSheet> {
                   Expanded(child: _actions()),
                 ] else
                   const Spacer(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _number() => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Text(
+      widget.format?.call(_v) ?? '${(_v * 100).round()}%',
+      style: const TextStyle(
+        color: Ns.text,
+        fontSize: 68,
+        height: 1,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -1.5,
+        fontFeatures: Ns.tabular,
+      ),
+    ),
+  );
+
+  Widget _detailBody(Widget detail) => AbsorbPointer(
+    absorbing: !widget.enabled,
+    child: Opacity(
+      opacity: widget.enabled ? 1 : .45,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.showLevel) ...[
+            SizedBox(width: 112, child: _capsule()),
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (widget.showLevel) ...[
+                  SizedBox(
+                    height: 58,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: _number()),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 160, child: _stepper()),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                Expanded(child: detail),
               ],
             ),
           ),
@@ -715,5 +764,89 @@ class _Tap extends StatelessWidget {
       onTap: onTap,
       child: Opacity(opacity: onTap == null ? .35 : 1, child: child),
     ),
+  );
+}
+
+/// One choice on a page with its own controls: an icon over a word, filled
+/// with [color] while it is the one running.
+class SheetTile extends StatelessWidget {
+  const SheetTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.selected = false,
+    this.color = Ns.text,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool selected;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? Ns.ground : Ns.text;
+    return _Pill(
+      color: selected ? color : Ns.surface2,
+      onTap: onTap == null
+          ? null
+          : () {
+              HapticFeedback.lightImpact();
+              onTap!();
+            },
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 28, color: fg),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Equal tiles, [columns] across, filling the height they are given.
+class SheetGrid extends StatelessWidget {
+  const SheetGrid({super.key, required this.children, this.columns = 3});
+  final List<Widget> children;
+  final int columns;
+  static const gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (var i = 0; i < children.length; i += columns) ...[
+        if (i > 0) const SizedBox(height: gap),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var j = i; j < i + columns; j++) ...[
+                if (j > i) const SizedBox(width: gap),
+                Expanded(
+                  child: j < children.length ? children[j] : const SizedBox(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ],
   );
 }

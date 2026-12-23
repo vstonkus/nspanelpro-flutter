@@ -407,12 +407,12 @@ class _WeatherProCardState extends State<WeatherProCard>
                 ),
 
                 if (broken)
-                  const Positioned(
+                  Positioned(
                     right: 18,
                     top: 18,
                     child: Text(
-                      'OFFLINE',
-                      style: TextStyle(
+                      L.of(context).offline,
+                      style: const TextStyle(
                         color: Color(0xFFFF7777),
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

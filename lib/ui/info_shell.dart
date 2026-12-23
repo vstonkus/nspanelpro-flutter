@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/strings.dart';
 import '../util/color.dart';
 import 'theme.dart';
 
@@ -69,12 +70,12 @@ class InfoShell extends StatelessWidget {
                 ),
               ),
             if (broken)
-              const Positioned(
+              Positioned(
                 top: 12,
                 right: 14,
                 child: Text(
-                  'OFFLINE',
-                  style: TextStyle(
+                  L.of(context).offline,
+                  style: const TextStyle(
                     color: Ns.danger,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,

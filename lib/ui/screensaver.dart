@@ -28,8 +28,9 @@ class Screensaver extends StatefulWidget {
   final ScreensaverConfig config;
   final VoidCallback onWake;
 
-  /// Shown in the clock's panel, under the date - or on its own when the
-  /// clock is off. Built by the caller, which has the connection to HA.
+  /// The whole screen with `style: week`; otherwise shown in the clock's
+  /// panel, under the date - or on its own when the clock is off. Built by the
+  /// caller, which has the connection to HA.
   final Widget? weather;
 
   /// Where a photo URL becomes an image; tests hand in a MemoryImage.
@@ -52,7 +53,7 @@ class _ScreensaverState extends State<Screensaver> {
     super.initState();
     _armClock();
     _placeClock();
-    if (widget.config.imageUrl != null) {
+    if (widget.config.imageUrl != null && !widget.config.week) {
       _nextImage();
       _imageTimer = Timer.periodic(
         Duration(seconds: max(30, widget.config.imageRefreshSeconds)),
@@ -84,8 +85,8 @@ class _ScreensaverState extends State<Screensaver> {
     _moveTimer?.cancel();
     _moveTimer = null;
     final fixed = ScreensaverConfig.clockSpots[widget.config.clockPosition];
-    if (fixed != null) {
-      _spot = fixed;
+    if (fixed != null || widget.config.week) {
+      _spot = fixed ?? Alignment.center;
       return;
     }
     _move();
@@ -99,7 +100,8 @@ class _ScreensaverState extends State<Screensaver> {
   void didUpdateWidget(Screensaver old) {
     super.didUpdateWidget(old);
     // the dashboard was edited while the panel slept
-    if (old.config.clockPosition != widget.config.clockPosition ||
+    if (old.config.week != widget.config.week ||
+        old.config.clockPosition != widget.config.clockPosition ||
         old.config.moveSeconds != widget.config.moveSeconds) {
       setState(_placeClock);
     }
@@ -158,6 +160,16 @@ class _ScreensaverState extends State<Screensaver> {
   @override
   Widget build(BuildContext context) {
     final cfg = widget.config;
+    if (cfg.week) {
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (_) => widget.onWake(),
+        child: ColoredBox(
+          color: Ns.ground,
+          child: SizedBox.expand(child: widget.weather),
+        ),
+      );
+    }
     final mm = _now.minute.toString().padLeft(2, '0');
     final hh = cfg.hour24
         ? _now.hour.toString().padLeft(2, '0')

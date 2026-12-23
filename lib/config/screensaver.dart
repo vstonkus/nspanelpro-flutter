@@ -22,6 +22,8 @@ class ScreensaverConfig {
     this.frost = true,
     this.weather,
     this.weatherForecast = true,
+    this.week = false,
+    this.boxes = const [],
     this.sleep = false,
     this.sleepAfterSeconds = 0,
     this.wakeOnProximity = true,
@@ -74,6 +76,12 @@ class ScreensaverConfig {
   final String? weather;
   final bool weatherForecast;
 
+  /// `style: week`: instead of a photo and a small clock, a whole screen with
+  /// a big clock, the weather for five days, and [boxes] - up to three
+  /// readings of `{name, icon, entity | entities}` along the bottom.
+  final bool week;
+  final List<CardConfig> boxes;
+
   /// Turn the LCD backlight fully off [sleepAfterSeconds] into the
   /// screensaver (0: as soon as it starts). Proximity and Home Assistant
   /// still wake it; the photo is only shown until then.
@@ -115,6 +123,8 @@ class ScreensaverConfig {
     weatherForecast: m['weather_forecast'] is bool
         ? m['weather_forecast'] as bool
         : true,
+    week: m['style'] == 'week',
+    boxes: m.maps('boxes').take(3).toList(),
     sleep: m['sleep'] is bool ? m['sleep'] as bool : false,
     sleepAfterSeconds: ((m['sleep_after'] as num?)?.toInt() ?? 0).clamp(
       0,
@@ -149,6 +159,8 @@ class ScreensaverConfig {
       frost: frost,
       weather: weather,
       weatherForecast: weatherForecast,
+      week: week,
+      boxes: boxes,
       sleep: o['sleep'] is bool ? o['sleep'] as bool : sleep,
       sleepAfterSeconds:
           (o['sleep_after'] as num?)?.toInt().clamp(0, 86400) ??

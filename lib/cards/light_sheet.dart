@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 import '../config/dashboard.dart';
 import '../ha/states.dart';
 import '../ui/sheet.dart';
+import '../ui/theme.dart';
+import '../util/color.dart';
 import '../util/icons.dart';
 import 'echo.dart';
 import '../l10n/strings.dart';
@@ -54,6 +57,10 @@ class _LightSheetState extends State<LightSheet> with EchoMixin {
     builder: (_, s, _) {
       final caps = LightCapabilities(s);
       final on = s?.isOn ?? false;
+      final swatches = [
+        for (final p in controls.presets(tr))
+          if (parseHex(p.str('color')) != null) p,
+      ];
       return ControlSheet(
         title: widget.config.titleOr(friendlyName(s, controls.entity)),
         state: !caps.available ? tr.unavailable : (on ? tr.on : tr.off),
@@ -64,6 +71,7 @@ class _LightSheetState extends State<LightSheet> with EchoMixin {
         active: on,
         enabled: caps.available,
         step: widget.config.numOr('step', 5),
+        detail: swatches.isEmpty ? null : _colours(s, on, swatches),
         actions: [
           for (final p in controls.presets(tr).take(3))
             SheetAction(
@@ -89,5 +97,103 @@ class _LightSheetState extends State<LightSheet> with EchoMixin {
         },
       );
     },
+  );
+
+  /// Presets with a `color` are drawn as that colour, not as words; what is
+  /// left of the presets sits under them, beside the power button.
+  Widget _colours(HaState? s, bool on, List<CardConfig> swatches) {
+    final effect = controls.activeEffect(s)?['effect'];
+    final caps = LightCapabilities(s);
+    bool running(CardConfig p) => effect != null && p['effect'] == effect;
+    VoidCallback? tap(CardConfig p) =>
+        caps.allowsPreset(s, p) ? () => _preset(p) : null;
+    final rest = [
+      for (final p in controls.presets(tr))
+        if (parseHex(p.str('color')) == null) p,
+    ].take(2).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: (swatches.length / 3).ceil(),
+          child: SheetGrid(
+            children: [
+              for (final p in swatches)
+                _Swatch(
+                  color: parseHex(p.str('color'))!,
+                  name: p.str('name') ?? '',
+                  selected: running(p),
+                  onTap: tap(p),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: SheetGrid.gap),
+        Expanded(
+          child: SheetGrid(
+            columns: rest.length + 1,
+            children: [
+              for (final p in rest)
+                SheetTile(
+                  icon: mdi(p.str('icon'), MdiIcons.lightbulbOnOutline),
+                  label: p.str('name') ?? '${p['brightness_pct']}%',
+                  selected: running(p),
+                  onTap: tap(p),
+                ),
+              SheetTile(
+                icon: MdiIcons.power,
+                label: on ? tr.turnOff : tr.turnOn,
+                onTap: () => controls.call(on ? 'turn_off' : 'turn_on'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Swatch extends StatelessWidget {
+  const _Swatch({
+    required this.color,
+    required this.name,
+    required this.selected,
+    required this.onTap,
+  });
+  final Color color;
+
+  /// Read out, not drawn.
+  final String name;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: name,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap == null
+          ? null
+          : () {
+              HapticFeedback.lightImpact();
+              onTap!();
+            },
+      child: Opacity(
+        opacity: onTap == null ? .35 : 1,
+        child: Container(
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(20),
+            border: selected ? Border.all(color: Ns.text, width: 4) : null,
+          ),
+          child: selected
+              ? const Icon(Icons.check_rounded, size: 32, color: Ns.ground)
+              : null,
+        ),
+      ),
+    ),
   );
 }

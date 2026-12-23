@@ -236,8 +236,20 @@ class Strings {
     'air_quality' => _t('Air quality', 'Luchtkwaliteit', 'Luftqualität', 'Oro kokybė'),
     _ => state(mode),
   };
-  String get climatePower => _t('Power', 'Vermogen', 'Leistung', 'Galia');
-  String get climateRoom => _t('room', 'kamer', 'Raum', 'kambaryje');
+  /// The room's own temperature, behind the mode.
+  String climateRoom(String temp) =>
+      _t('room $temp', 'kamer $temp', 'Raum $temp', 'kambaryje $temp');
+
+  /// The air a ventilation unit blows into the rooms.
+  String climateSupply(String temp) => _t(
+    'supply air $temp',
+    'toevoer $temp',
+    'Zuluft $temp',
+    'tiekiamas oras $temp',
+  );
+
+  /// The shout on a card whose entity is gone.
+  String get offline => _t('OFFLINE', 'OFFLINE', 'OFFLINE', 'NĖRA RYŠIO');
 
   // ---- media ---------------------------------------------------------------
 
@@ -266,7 +278,7 @@ class Strings {
   String get calTomorrow => _t('Tomorrow', 'Morgen', 'Morgen', 'Rytoj');
   String get calAllDay => _t('All day', 'Hele dag', 'Ganztägig', 'Visą dieną');
   String calUntil(String time) => _t('until $time', 'tot $time', 'bis $time', 'iki $time');
-  String get calNothing => _t('Nothing coming up', 'Niets gepland', 'Keine Termine', 'Nieko nesuplanuota');
+  String get calNothing => _t('Nothing coming up', 'Niets gepland', 'Keine Termine', 'Įvykių nėra');
 
   /// A day in the calendar card's date column: `Wed 10 Dec`, `wo 10 dec`,
   /// `Mi, 10. Dez` - the same words as the web card. Lithuanian months do not

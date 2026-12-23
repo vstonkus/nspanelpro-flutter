@@ -33,6 +33,7 @@ import 'ui/pager.dart';
 import 'ui/display_overlay.dart';
 import 'ui/doorbell_overlay.dart';
 import 'ui/saver_weather.dart';
+import 'ui/saver_week.dart';
 import 'ui/setup_screen.dart';
 import 'ui/sheet.dart';
 import 'ui/theme.dart';
@@ -255,7 +256,9 @@ class _DashboardState extends State<Dashboard> {
     final s = _saver;
     // The overlay sits above the navigator, where there is no connection to
     // HA; the dashboard hands it the finished widget.
-    widget.display.saverWeather.value = s?.weather == null
+    widget.display.saverWeather.value = s != null && s.week
+        ? SaverWeek(key: ValueKey(jsonEncode([s.weather, s.boxes])), config: s, env: _env)
+        : s?.weather == null
         ? null
         : SaverWeather(
             key: ValueKey('${s!.weather}|${s.weatherForecast}|${s.clockSize}'),

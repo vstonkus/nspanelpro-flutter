@@ -17,6 +17,7 @@ import 'markdown_card.dart';
 import 'media_card.dart';
 import 'mushroom.dart';
 import 'mushroom_entity.dart';
+import 'room_card.dart';
 import 'sensor_card.dart';
 import 'sensors_card.dart';
 import 'visible.dart';
@@ -29,6 +30,7 @@ import '../util/weather.dart';
 bool fillsPage(CardConfig c) =>
     c['visibility'] == null &&
     (cardType(c) == 'layout-card' ||
+        cardType(c) == 'nspanel-room-card' && c['height'] == null ||
         cardType(c) == 'nspanel-weather-card' &&
             c['style'] == 'pro' &&
             c['height'] == null);
@@ -54,6 +56,8 @@ Widget buildCard(CardConfig c, PanelEnv env) {
       return GridLayoutCard(config: c, env: env);
     case 'nspanel-cover-card':
       return CoverCard(config: c, env: env);
+    case 'nspanel-room-card':
+      return RoomCard(config: c, env: env);
     case 'nspanel-climate-card':
       return ClimateCard(config: c, env: env);
     case 'nspanel-media-card':

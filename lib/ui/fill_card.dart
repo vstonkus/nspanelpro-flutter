@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/strings.dart';
 import '../util/color.dart';
 import 'hold.dart';
 import 'theme.dart';
@@ -178,11 +179,11 @@ class _FillCardState extends State<FillCard> {
                 ),
               ),
               if (widget.broken)
-                const Positioned(
+                Positioned(
                   top: 12,
                   right: 14,
-                  child: Text('OFFLINE',
-                      style: TextStyle(
+                  child: Text(L.of(context).offline,
+                      style: const TextStyle(
                           color: Ns.danger, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 1)),
                 ),
               Padding(

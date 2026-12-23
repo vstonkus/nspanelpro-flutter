@@ -50,7 +50,7 @@ List<String> _everything(Strings t) => [
     t.hvacAction(a),
   for (final p in ['none', 'eco', 'sleep', 'boost', 'away', 'intensive', 'kitchen', 'fireplace'])
     t.climatePreset(p),
-  t.climatePower, t.climateRoom,
+  t.climateRoom('21°'), t.climateSupply('21°'),
   t.climateNow('21.5'), t.climateEco, t.climateDay, t.climateWarm,
   t.mediaNothing, t.mediaPaused, t.mediaPlaying, t.mediaPrevious, t.mediaPause,
   t.mediaPlay, t.mediaNext, t.mediaStop,

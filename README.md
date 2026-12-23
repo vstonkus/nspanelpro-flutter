@@ -234,6 +234,40 @@ clock and the date in the top right corner, and `forecast_count` goes up to 8 he
 normal card). After sunset (`sun.sun`) the sky is a night sky, also when the weather
 integration does not say so.
 
+`custom:nspanel-room-card` is one room on one screen, native only. On top the clock, the date,
+the room's temperature and humidity and the weather outside; under it rows of lights, and a
+button for each air conditioner or ventilation unit. Alone on a page it fills the screen.
+
+```yaml
+type: custom:nspanel-room-card
+temperature: sensor.living_temperature
+humidity: sensor.living_humidity
+weather: weather.home
+rows:
+  - lights:                       # tap switches, a finger up or down dims, hold opens the page
+      - { entity: light.sofa, name: Sofa, icon: mdi:sofa }
+      - entity: light.fireplace
+        presets:                  # with `color` a preset is a swatch on the light's page
+          - { name: Red, effect: Red, color: "#F0423C" }
+          - { name: Changing, effect: Fade, icon: mdi:palette }
+  - size: small                   # half the height and no dimming here; hold opens the page
+    lights:
+      - { entity: light.table, name: Table }
+climate:                          # up to three; a tap opens the page
+  - entity: climate.living        # the setpoint, a tile per mode, and its presets as steps
+    humidity: sensor.living_humidity
+    hvac_modes: [auto, cool, heat, dry, fan_only]
+    presets: [sleep, eco, none, boost]    # default; the ones the device has, weak to strong
+  - entity: climate.ventilation
+    page: ventilation             # run by its presets, with an off button
+    presets: [away, normal, intensive, boost, kitchen, fireplace]     # default; six at most
+    info:                         # up to three readings on the page
+      - { entity: sensor.outdoor_temperature, name: Outside }
+```
+
+The color of a swatch is only drawn; what is sent is the preset's `effect`, `rgb_color`,
+`color_temp_kelvin` or `brightness_pct`, as with any light preset.
+
 The alarm card is the one with a keypad: when the alarm wants a code, arming or disarming
 opens one full screen, and a refused code says so and clears. It rings the built-in
 `armed`, `disarmed` and `alarm` sounds as the state changes (`sounds: false` to stop it).
@@ -305,6 +339,8 @@ Every option, in one place:
 | --- | --- | --- |
 | **When** | | |
 | `after` | `300` | seconds without a touch before it starts; 10 at the least |
+| `style` | none | `week`: a big clock and five days of weather, see below |
+| `boxes` | none | with `style: week`: up to three readings along the bottom |
 | **The picture** | | |
 | `image_url` | none (black) | any URL that returns an image; one that returns a random image each time is ideal |
 | `image_refresh` | `600` | seconds between new pictures while it runs; 30 at the least |
@@ -336,6 +372,22 @@ what is set there wins over this card for that one panel.
 
 The same keys also go under `screensaver` in a pushed `setup.json`, which is the right place
 when different panels want different pictures; the dashboard card wins when both exist.
+
+**The week.** `style: week` fills the screen instead: a big clock, the weather now, five days as
+bars on one temperature scale, and up to three `boxes` with readings of the house. A box takes
+an `entity` or `entities`, a `name` and an `icon`; a `climate` entity shows what it is doing
+(with `page: ventilation` its preset). The picture and the clock's own options are not used,
+except `hour_24`.
+
+```yaml
+- type: custom:nspanel-screensaver
+  after: 30
+  style: week
+  weather: weather.home
+  boxes:
+    - { name: Room, icon: mdi:home-thermometer-outline, entities: [sensor.temp, sensor.humidity] }
+    - { name: AC, icon: mdi:air-conditioner, entity: climate.living }
+```
 
 **Weather on the screensaver.** `weather:` names a weather entity, and the clock's panel gets
 a line under the date with the condition and the temperature now and, with
@@ -418,7 +470,7 @@ home (see Start on boot), so a stray Home press does not leave the launcher's me
 The panel's own screensaver and sleep do not count as away. Also `"return_after": 30` in
 `setup.json`.
 
-**Language.** The panel speaks English, Nederlands or Deutsch: every card, sheet, keypad, the
+**Language.** The panel speaks English, Nederlands, Deutsch or Lietuvių: every card, sheet, keypad, the
 screensaver's date and the setup screen. By default it follows Home Assistant - the language in
 the profile of the user whose token the panel has, or HA's system language when that user never
 picked one - and changes as soon as the profile does. Any other language falls back to English.
@@ -627,7 +679,7 @@ Give the app your MQTT broker and it registers itself through MQTT discovery: on
 | `number` Text size | 80-140%, everything but the screensaver (see Panel settings) |
 | `number` Close popups after | seconds before a long-press page closes itself; 0 is never (see Panel settings) |
 | `number` Return to dashboard after | seconds before the app comes back in front of another app; 0 is never (see Panel settings) |
-| `select` Language | Home Assistant (follow it), English, Nederlands or Deutsch (see Panel settings) |
+| `select` Language | Home Assistant (follow it), English, Nederlands, Deutsch or Lietuvių (see Panel settings) |
 | `button` Use dashboard settings | drops every override; the dashboard card is the config again |
 | `button` Stop audio | |
 | `sensor` Voice | `off`, `idle`, `listening`, `thinking` or `responding` (see Voice) |

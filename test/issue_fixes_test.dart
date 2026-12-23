@@ -384,6 +384,26 @@ void main() {
         'show_precipitation': true,
       },
       'clock': {'type': 'custom:nspanel-clock-card', 'height': 304},
+      'room': {
+        'type': 'custom:nspanel-room-card',
+        'temperature': 'sensor.t',
+        'humidity': 'sensor.t',
+        'weather': 'weather.w',
+        'rows': [
+          for (final size in [null, 'small', null])
+            {
+              'size': size,
+              'lights': [
+                for (final name in ['Koridoriaus grindjuostės', 'Virtuvės stalviršis', null])
+                  {'entity': 'light.l', 'name': name},
+              ],
+            },
+        ],
+        'climate': [
+          {'entity': 'climate.c', 'name': 'Ventiliacija'},
+          {'entity': 'climate.c'},
+        ],
+      },
       'calendar': {
         'type': 'custom:nspanel-calendar-card',
         'height': 120,
@@ -412,8 +432,8 @@ void main() {
         await t.pumpWidget(_app(config, env, scale: Settings.maxTextSize / 100));
         await t.pump(const Duration(milliseconds: 100));
         expect(t.takeException(), isNull);
-        // Dutch and German words run longer than English ones
-        for (final lang in [Strings.nl, Strings.de]) {
+        // Dutch, German and Lithuanian words run longer than English ones
+        for (final lang in [Strings.nl, Strings.de, Strings.lt]) {
           await t.pumpWidget(
             _app(config, env, scale: Settings.maxTextSize / 100, strings: lang),
           );
