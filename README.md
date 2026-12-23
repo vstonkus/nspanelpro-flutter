@@ -159,6 +159,14 @@ Assistant each calendar shows the one next event its state carries (the browser 
 fallback needs the browser's session). A tap does nothing here, since there is no more-info
 dialog to open.
 
+**Mushroom cards.** `light`, `climate`, `cover`, `entity` and `chips` (`custom:mushroom-...-card`)
+are drawn natively, with `layout: vertical`, `icon`, `icon_color` (a Mushroom colour name or hex),
+`tap_action` and `hold_action`. An entity card does what its `tap_action` says and otherwise opens
+the entity's page, where the panel has one (lights, climate, covers, switches, fans). As in
+Mushroom, a climate card gets mode buttons only with `hvac_modes`. Chips: `entity`, `light`,
+`weather`, `alarm-control-panel`, `action` and `conditional`; the ones for a browser are left out.
+On a tall screen (NSPanel Pro 120) these cards are drawn a fifth larger.
+
 Home Assistant's own **weather forecast card** (`type: weather-forecast`) renders too, drawn
 as the nspanel weather card: `entity`, `name`, `show_current`, `show_forecast`,
 `forecast_type` and `forecast_slots` carry over, so a dashboard that already has one needs no

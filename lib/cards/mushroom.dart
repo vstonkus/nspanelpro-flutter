@@ -18,6 +18,7 @@ import 'light_capabilities.dart';
 import 'light_controls.dart';
 import 'light_sheet.dart';
 import 'light_tap.dart';
+import 'switch_sheet.dart';
 
 /// `tap_action` and `hold_action` as far as these cards go: `toggle`,
 /// `more-info`, `none`. Any other action is not something the panel can do,
@@ -34,6 +35,29 @@ VoidCallback? _action(
     'toggle' => toggle,
     'more-info' => details,
     _ => null,
+  };
+}
+
+bool _vertical(CardConfig c) => c.str('layout') == 'vertical';
+
+/// Opens the page with everything for the card's entity, as its own card
+/// would; null where the panel has no such page.
+VoidCallback? detailsOf(BuildContext context, CardConfig config, PanelEnv env) {
+  final Widget Function()? page =
+      switch ((config.str('entity') ?? '').split('.').first) {
+        'light' => () => LightSheet(config: config, env: env),
+        'climate' => () => _ClimateSheet(_Climate(config, env)),
+        'cover' => () => _CoverSheet(config: config, env: env),
+        'switch' || 'input_boolean' || 'fan' => () => SwitchSheet(
+          config: config,
+          env: env,
+        ),
+        _ => null,
+      };
+  if (page == null) return null;
+  return () {
+    final body = page();
+    showControlSheetBuilder(context, (_) => body);
   };
 }
 
@@ -110,7 +134,7 @@ class _MushroomLightState extends State<MushroomLight>
         final caps = LightCapabilities(s);
         final broken = !caps.available;
         final (:on, :level) = shownLight(s);
-        final color = parseHex(c.str('icon_color')) ?? Ns.gold;
+        final color = mushroomColor(c.str('icon_color')) ?? Ns.gold;
         final slider =
             c.boolOr('show_brightness_control', false) &&
             caps.brightness &&
@@ -129,6 +153,7 @@ class _MushroomLightState extends State<MushroomLight>
               ? '${(level * 100).round()}%'
               : tr.on,
           broken: broken,
+          vertical: _vertical(c),
           controls: !slider
               ? null
               : MushroomSlider(
@@ -389,23 +414,32 @@ class _MushroomClimateState extends State<MushroomClimate> {
         final color = _modeColor(mode);
         final own = climate.modes(s);
         final collapsed = mode == 'off' && c.boolOr('collapsible_controls', false);
+        final setpoint = c.boolOr('show_temperature_control', false);
+        // As in Mushroom, no buttons a card did not ask for: a sauna stove
+        // must not get a power button just for being on a dashboard.
+        final buttons = c.listOr('hvac_modes').isNotEmpty;
         return MushroomCard(
           icon: mdi(c.str('icon') ?? s?.attr<String>('icon'), MdiIcons.thermostat),
           color: broken ? null : color,
           name: c.titleOr(friendlyName(s, climate.entity)),
           state: broken ? tr.unavailable : climate.stateText(s, tr),
           broken: broken,
-          controls: broken || collapsed
+          vertical: _vertical(c),
+          controls: broken || collapsed || !(setpoint || buttons)
               ? null
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (c.boolOr('show_temperature_control', false)) ...[
-                      Expanded(child: _stepper(s, tight: own.length == 2)),
-                      const SizedBox(width: 8),
-                    ] else
+                    if (setpoint)
+                      Expanded(
+                        child: _stepper(s, tight: buttons && own.length == 2),
+                      )
+                    else
                       const Spacer(),
-                    if (own.length == 2)
+                    if (setpoint && buttons) const SizedBox(width: 8),
+                    if (!buttons)
+                      const SizedBox.shrink()
+                    else if (own.length == 2)
                       for (final (i, m) in own.indexed) ...[
                         if (i > 0) const SizedBox(width: 6),
                         MushroomButton(
@@ -607,6 +641,7 @@ class _MushroomCoverState extends State<MushroomCover> with EchoMixin {
               ? '${tr.coverTilt} - ${(v * 100).round()}%'
               : cover.stateText(s!, position, tr),
           broken: broken,
+          vertical: _vertical(c),
           controls: row == null
               ? null
               : Row(

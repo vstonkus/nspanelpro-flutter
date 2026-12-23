@@ -16,6 +16,7 @@ import 'light_card.dart';
 import 'markdown_card.dart';
 import 'media_card.dart';
 import 'mushroom.dart';
+import 'mushroom_entity.dart';
 import 'sensor_card.dart';
 import 'sensors_card.dart';
 import 'visible.dart';
@@ -40,6 +41,10 @@ Widget buildCard(CardConfig c, PanelEnv env) {
       return MushroomClimate(config: c, env: env);
     case 'mushroom-cover-card':
       return MushroomCover(config: c, env: env);
+    case 'mushroom-entity-card':
+      return MushroomEntity(config: c, env: env);
+    case 'mushroom-chips-card':
+      return MushroomChips(config: c, env: env);
     case 'layout-card':
       return GridLayoutCard(config: c, env: env);
     case 'nspanel-cover-card':

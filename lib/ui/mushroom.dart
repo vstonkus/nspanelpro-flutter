@@ -24,6 +24,14 @@ abstract final class Mush {
   /// beside the name.
   static const _beside = 300.0, _low = 112.0;
   static const _controlsWidth = 212.0;
+
+  /// How much larger things are drawn. On the tall panel (NSPanel Pro 120,
+  /// 500x889) a pixel is a fifth smaller than on the square one, and there is
+  /// height to spare.
+  static double scaleOf(BuildContext context) {
+    final s = MediaQuery.sizeOf(context);
+    return s.height > s.width * 1.4 ? 1.2 : 1;
+  }
 }
 
 class MushroomCard extends StatelessWidget {
@@ -34,6 +42,7 @@ class MushroomCard extends StatelessWidget {
     required this.name,
     required this.state,
     this.broken = false,
+    this.vertical = false,
     this.controls,
     this.onTap,
     this.onHold,
@@ -45,6 +54,9 @@ class MushroomCard extends StatelessWidget {
   final Color? color;
   final String name, state;
   final bool broken;
+
+  /// Mushroom's `layout: vertical`: the icon above the name, both centred.
+  final bool vertical;
 
   /// The row of controls; null while there is nothing to set, and the name
   /// then sits in the middle.
@@ -96,19 +108,35 @@ class MushroomCard extends StatelessWidget {
   Widget _content(BuildContext context, BoxConstraints box) {
     // both lines, in the panel's text size
     final scaler = MediaQuery.textScalerOf(context);
+    final k = Mush.scaleOf(context);
     final lines =
-        scaler.scale(_nameStyle.fontSize!) * _nameStyle.height! +
-        scaler.scale(_stateStyle.fontSize!) * _stateStyle.height!;
-    final headerHeight = lines.ceilToDouble().clamp(Mush._icon, 64.0);
+        (scaler.scale(_nameStyle.fontSize! * k) * _nameStyle.height! +
+                scaler.scale(_stateStyle.fontSize! * k) * _stateStyle.height!)
+            .ceilToDouble();
     final row = broken ? null : controls;
-    final header = IgnorePointer(child: SizedBox(height: headerHeight, child: _header()));
+    final below = row == null ? 0.0 : Mush._gap + Mush._controlMax * k;
+    final stackedHeight = Mush._icon * k + _iconGap + lines;
+    // in a row too low for it, the icon goes beside the name after all
+    final stacked = vertical && box.maxHeight >= stackedHeight + below;
+    final headerHeight = stacked
+        ? stackedHeight
+        : lines.clamp(Mush._icon * k, 64.0 * k);
+    final header = IgnorePointer(
+      child: SizedBox(
+        height: headerHeight,
+        child: stacked ? _stacked(k) : _header(k),
+      ),
+    );
     if (row == null) {
       return box.maxHeight.isFinite
-          ? Align(alignment: Alignment.centerLeft, child: header)
+          ? Align(
+              alignment: stacked ? Alignment.center : Alignment.centerLeft,
+              child: header,
+            )
           : header;
     }
     Widget sized(double h) => SizedBox(
-      height: h.clamp(0.0, Mush._controlMax),
+      height: h.clamp(0.0, Mush._controlMax * k),
       // the gaps between the buttons belong to them, not to the card
       child: Listener(behavior: HitTestBehavior.opaque, child: row),
     );
@@ -133,52 +161,67 @@ class MushroomCard extends StatelessWidget {
     );
   }
 
-  Widget _header() => Row(
-      children: [
-        Container(
-          width: Mush._icon,
-          height: Mush._icon,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: (color ?? Mush.disabled).withValues(alpha: .2),
-          ),
-          child: Icon(icon, size: 24, color: color ?? Mush.disabled),
+  static const _iconGap = 8.0;
+
+  Widget _header(double k) => Row(
+    children: [
+      _circle(k),
+      const SizedBox(width: Mush._pad),
+      Expanded(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: _lines(k, Alignment.centerLeft),
         ),
-        const SizedBox(width: Mush._pad),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // a long name gets a little smaller before it is cut
-              Flexible(
-                child: LayoutBuilder(
-                  builder: (_, box) => FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: box.maxWidth / .8),
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: _nameStyle,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Text(
-                state,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _stateStyle,
-              ),
-            ],
+      ),
+    ],
+  );
+
+  Widget _stacked(double k) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Center(child: _circle(k)),
+      const SizedBox(height: _iconGap),
+      Expanded(child: Column(children: _lines(k, Alignment.center))),
+    ],
+  );
+
+  Widget _circle(double k) => Container(
+    width: Mush._icon * k,
+    height: Mush._icon * k,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: (color ?? Mush.disabled).withValues(alpha: .2),
+    ),
+    child: Icon(icon, size: 24 * k, color: color ?? Mush.disabled),
+  );
+
+  List<Widget> _lines(double k, Alignment at) => [
+    // a long name gets a little smaller before it is cut
+    Flexible(
+      child: LayoutBuilder(
+        builder: (_, box) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: at,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: box.maxWidth / .8),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _nameStyle.copyWith(fontSize: _nameStyle.fontSize! * k),
+            ),
           ),
         ),
-      ],
-    );
+      ),
+    ),
+    Text(
+      state,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: _stateStyle.copyWith(fontSize: _stateStyle.fontSize! * k),
+    ),
+  ];
 
   static const _nameStyle = TextStyle(
     color: Ns.text,
