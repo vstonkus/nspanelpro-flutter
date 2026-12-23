@@ -68,6 +68,19 @@ PagerOptions pagerOptionsFromLovelace(Map<String, dynamic> config) {
   return const PagerOptions();
 }
 
+/// The dashboard with only the view at [path] in it. A dashboard for the
+/// whole house is then one room here: that is all that is kept, compared and
+/// drawn. All of it when there is no such view.
+Map<String, dynamic> onlyView(Map<String, dynamic> config, String path) {
+  if (path.isEmpty) return config;
+  final views = (config['views'] as List?) ?? const [];
+  final own = [
+    for (final v in views)
+      if (v is Map && v['path']?.toString() == path) v,
+  ];
+  return own.isEmpty ? config : {'views': own};
+}
+
 /// Turn a Lovelace dashboard into pages for the panel.
 ///
 /// The layout the cards' README recommends is one panel view holding a swipe

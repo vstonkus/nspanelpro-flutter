@@ -81,34 +81,36 @@ class _NsPanelAppState extends State<NsPanelApp> {
             builder: (context, covered, child) =>
                 Offstage(offstage: covered, child: child),
             child: DisplayOverlay(
-      controller: _display.controller,
-      weather: _display.saverWeather,
-      // Inside the overlay, so the screensaver keeps its own `clock_size`. The
-      // MediaQuery is always there: taking it out would rebuild the navigator.
-      child: ValueListenableBuilder<double>(
-        valueListenable: _display.textScale,
-        child: child,
-        builder: (context, scale, child) {
-          final media = MediaQuery.of(context);
-          return MediaQuery(
-            data: media.copyWith(
-              textScaler: scale == 1
-                  ? media.textScaler
-                  : PanelTextScaler(scale),
+              controller: _display.controller,
+              weather: _display.saverWeather,
+              // Inside the overlay, so the screensaver keeps its own `clock_size`. The
+              // MediaQuery is always there: taking it out would rebuild the navigator.
+              child: ValueListenableBuilder<double>(
+                valueListenable: _display.textScale,
+                child: child,
+                builder: (context, scale, child) {
+                  final media = MediaQuery.of(context);
+                  return MediaQuery(
+                    data: media.copyWith(
+                      textScaler: scale == 1
+                          ? media.textScaler
+                          : PanelTextScaler(scale),
+                    ),
+                    child: child!,
+                  );
+                },
+              ),
             ),
-            child: child!,
-          );
-        },
-      ),
-      ),
           ),
           ValueListenableBuilder<Widget?>(
             valueListenable: _display.doorbell,
-            builder: (context, overlay, _) => overlay ?? const SizedBox.shrink(),
+            builder: (context, overlay, _) =>
+                overlay ?? const SizedBox.shrink(),
           ),
           ValueListenableBuilder<Widget?>(
             valueListenable: _display.voice,
-            builder: (context, overlay, _) => overlay ?? const SizedBox.shrink(),
+            builder: (context, overlay, _) =>
+                overlay ?? const SizedBox.shrink(),
           ),
         ],
       ),
@@ -265,10 +267,12 @@ class _DashboardState extends State<Dashboard> {
     widget.display.configure(s, active: true);
   }
 
-  late final _returner = ReturnToFront(bringToFront: () {
-    debugPrint('display: another app had the screen, coming back');
-    return Device.bringToFront();
-  })..seconds = widget.settings.returnAfter;
+  late final _returner = ReturnToFront(
+    bringToFront: () {
+      debugPrint('display: another app had the screen, coming back');
+      return Device.bringToFront();
+    },
+  )..seconds = widget.settings.returnAfter;
 
   int _lastTouchSerial = 0;
   void _displayChanged() {
@@ -531,37 +535,36 @@ class _DashboardState extends State<Dashboard> {
 
   /// `index` is the page's place in the pager, or -1 for the warm-up's
   /// hidden copy, which must never count as on screen.
-  Widget _page(
-    PanelPage p, {
-    required bool animate,
-    required int index,
-  }) => PageScope(
-    index: index,
-    shown: _shownPage,
-    awake: _awake,
-    // a card whose `visibility` (or conditional card's `conditions`) does
-    // not hold is left out, and the page closes up around it
-    child: VisibleCards(
-      cards: p.cards,
-      env: _env,
-      builder: (_, shown) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var k = 0; k < shown.length; k++) ...[
-            if (k > 0) const SizedBox(height: Ns.gap),
-            // cards rise into place, staggered, when a page first shows
-            Enter(
-              key: ValueKey(shown[k]),
-              index: k,
-              animate: animate,
-              // its own layer: one card changing does not repaint the page
-              child: RepaintBoundary(
-                child: buildCard(p.cards[shown[k]], _env),
-              ),
-            ),
-          ],
+  Widget _page(PanelPage p, {required bool animate, required int index}) =>
+      PageScope(
+        index: index,
+        shown: _shownPage,
+        awake: _awake,
+        child: p.cards.length == 1 && fillsPage(p.cards.first)
+            ? buildCard(p.cards.first, _env)
+            : _column(p, animate: animate),
+      );
+
+  // a card whose `visibility` (or conditional card's `conditions`) does
+  // not hold is left out, and the page closes up around it
+  Widget _column(PanelPage p, {required bool animate}) => VisibleCards(
+    cards: p.cards,
+    env: _env,
+    builder: (_, shown) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var k = 0; k < shown.length; k++) ...[
+          if (k > 0) const SizedBox(height: Ns.gap),
+          // cards rise into place, staggered, when a page first shows
+          Enter(
+            key: ValueKey(shown[k]),
+            index: k,
+            animate: animate,
+            // its own layer: one card changing does not repaint the page
+            child: RepaintBoundary(child: buildCard(p.cards[shown[k]], _env)),
+          ),
         ],
-      ),
+      ],
     ),
   );
 
@@ -866,7 +869,10 @@ class _DashboardState extends State<Dashboard> {
               ),
         );
       }
-      final cfg = await _conn.fetchLovelace(path);
+      final cfg = onlyView(
+        await _conn.fetchLovelace(path),
+        widget.settings.dashboardView,
+      );
       if (!mounted) return;
       final raw = jsonEncode(cfg);
       // The usual case, on every start and reconnect: the dashboard is the

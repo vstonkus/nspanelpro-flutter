@@ -419,14 +419,21 @@ class Settings {
   /// end, a slash on the front, sometimes the whole URL. HA wants `dining-area`.
   String get dashboardPath => normaliseDashboard(dashboard);
 
+  /// The one view to draw, when the address names it (`lovelace/office`). A
+  /// number is only what HA's address bar appends, and means all of them.
+  String get dashboardView {
+    final v = _segments(dashboard).skip(1).firstOrNull ?? '';
+    return int.tryParse(v) == null ? v : '';
+  }
+
+  static List<String> _segments(String raw) {
+    final s = raw.trim();
+    final path = s.contains('://') ? Uri.tryParse(s)?.path ?? s : s;
+    return path.split('/').where((p) => p.isNotEmpty).toList();
+  }
+
   static String normaliseDashboard(String raw) {
-    var s = raw.trim();
-    if (s.contains('://')) {
-      s = Uri.tryParse(s)?.path ?? s;
-    }
-    s = s.replaceAll(RegExp(r'^/+'), '');
-    // drop a trailing view segment: "/0", "/kitchen", but not the dashboard itself
-    final parts = s.split('/').where((p) => p.isNotEmpty).toList();
+    final parts = _segments(raw);
     if (parts.isEmpty) return '';
     if (parts.first == 'lovelace') return ''; // the default dashboard's own URL
     return parts.first;
