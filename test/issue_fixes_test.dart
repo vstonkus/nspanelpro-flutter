@@ -384,6 +384,31 @@ void main() {
         'show_precipitation': true,
       },
       'clock': {'type': 'custom:nspanel-clock-card', 'height': 304},
+      'header': {
+        'type': 'custom:nspanel-header-card',
+        'temperature': 'sensor.t',
+        'humidity': 'sensor.t',
+        'weather': 'weather.w',
+      },
+      'room with low names': {
+        'type': 'custom:nspanel-room-card',
+        'height': 456,
+        'climate_height': 56,
+        'rows': [
+          {
+            'show_icon': false,
+            'name_at': 'bottom',
+            'lights': [
+              {'entity': 'light.l', 'name': 'Koridoriaus grindjuostės'},
+              {'entity': 'light.l'},
+            ],
+          },
+        ],
+        'climate': [
+          {'entity': 'climate.c', 'name': 'Oro kondicionierius'},
+          {'entity': 'climate.c'},
+        ],
+      },
       'room': {
         'type': 'custom:nspanel-room-card',
         'temperature': 'sensor.t',

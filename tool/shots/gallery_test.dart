@@ -589,6 +589,62 @@ final _room = _c('room', {
   ],
 });
 
+/// The lamps large, the names low, the climate a narrow row.
+final _office = _c('room', {
+  ..._room,
+  'rows': [
+    {
+      'show_icon': false,
+      'name_at': 'bottom',
+      'lights': [
+        _l('sofa', 'Left', 'track-light'),
+        _l('counter', 'Right', 'track-light'),
+      ],
+    },
+  ],
+  'climate_height': 56,
+});
+
+final _withHeader = {
+  'type': 'vertical-stack',
+  'cards': [
+    _c('header', {
+      'temperature': 'sensor.room',
+      'humidity': 'sensor.humidity',
+      'weather': 'weather.home',
+    }),
+    for (final (id, name) in [('sofa', 'Sofa'), ('dining', 'Dining table')])
+      _c('light', {
+        'entity': 'light.$id',
+        'name': name,
+        'height': 197,
+        'show_presets': false,
+      }),
+  ],
+};
+
+final Card _manyRooms = {
+  ..._bath(busy: false),
+  'vacuum': {
+    ..._bath(busy: false)['vacuum'] as Map,
+    'rooms': [
+      for (final (i, name) in const [
+        'Living',
+        'Kitchen',
+        'Hall',
+        'Bedroom',
+        'Bath',
+        'Office',
+        'Nursery',
+        'Laundry',
+        'Pantry',
+        'Stairs',
+      ].indexed)
+        {'id': i + 1, 'name': name},
+    ],
+  },
+};
+
 Card _sensor(String id, String name) =>
     _c('sensor', {'entity': 'sensor.$id', 'name': name, 'height': 200});
 
@@ -604,6 +660,9 @@ _Shot _s(
 final _shots = <String, _Shot>{
   'room': _s(_room),
   'room-tall': _s(_room, size: _tall),
+  'room-two-lights': _s(_office),
+  'forecast': _s(_room, tap: ['5°']),
+  'header': _s(_withHeader),
   'light-temperature': _s(_room, hold: 'Dining table'),
   'light-colours': _s(_room, hold: 'Fireplace'),
   'air-conditioner': _s(_room, tap: ['AC']),
@@ -622,6 +681,14 @@ final _shots = <String, _Shot>{
   'vacuum': _s(
     _bath(busy: false),
     tap: ['Vacuum', 'Kitchen', 'Hall'],
+  ),
+  'vacuum-map': _s(
+    _bath(busy: false),
+    tap: ['Vacuum', '#map', '#zoom-in', '#zoom-in'],
+  ),
+  'vacuum-rooms': _s(
+    _manyRooms,
+    tap: ['Vacuum', '#rooms', 'Kitchen', 'Hall', 'Office'],
   ),
   'vacuum-care': _s(_bath(busy: false), tap: ['Vacuum', '#care']),
   'mushroom': _s({

@@ -51,6 +51,7 @@ const _card = {
   'towels': {'name': 'Towels'},
   'vacuum': {
     'entity': 'vacuum.robot',
+    'map': 'image.map',
     'name': 'Robot',
     'mode': 'select.mode',
     'care': [
@@ -249,6 +250,100 @@ void main() {
             '"command":"app_segment_clean",'
             '"params":[{"segments":[16,18],"repeat":1}]}',
       ]);
+      await _done(t);
+    });
+
+    testWidgets('rooms without names: a line says where to give them', (
+      t,
+    ) async {
+      await _mount(t);
+      await _tap(t, find.text('Robot'));
+      expect(find.textContaining('Roborock app'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await _done(t);
+    });
+
+    testWidgets('many rooms have a page with large buttons', (t) async {
+      final fake = await _mount(
+        t,
+        rooms: {for (var i = 1; i <= 11; i++) '$i': 'Room $i'},
+      );
+      await _tap(t, find.text('Robot'));
+      expect(find.text('Room 3'), findsNothing);
+      await _tap(t, _key('rooms'));
+      final size = t.getSize(
+        find.ancestor(
+          of: find.text('Room 3'),
+          matching: find.byType(GestureDetector),
+        ).first,
+      );
+      expect(size.width, greaterThan(120));
+      expect(size.height, greaterThan(50));
+      fake.calls.clear();
+      await _tap(t, _key('start-rooms'));
+      expect(fake.calls, isEmpty);
+      await _tap(t, find.text('Room 3'));
+      await _tap(t, find.text('Room 10'));
+      await _tap(t, _key('start-rooms'));
+      expect(fake.calls, [
+        'vacuum.send_command {"entity_id":"vacuum.robot",'
+            '"command":"app_segment_clean",'
+            '"params":[{"segments":[3,10],"repeat":1}]}',
+      ]);
+      await _done(t);
+    });
+
+    testWidgets('the map fills the screen and is enlarged', (t) async {
+      await _mount(
+        t,
+        changed: [
+          st('image.map', '2026-12-24T00:00:00', {'entity_picture': '/map'}),
+        ],
+      );
+      await _tap(t, find.text('Robot'));
+      await _tap(t, _key('map'));
+      final view = t
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!;
+      double scale() => view.value.getMaxScaleOnAxis();
+      Future<void> pinch(double by) async {
+        const middle = Offset(240, 200);
+        final a = await t.startGesture(middle - const Offset(40, 0));
+        final b = await t.startGesture(middle + const Offset(40, 0));
+        for (var i = 0; i < 5; i++) {
+          await a.moveBy(Offset(-by / 5, 0));
+          await b.moveBy(Offset(by / 5, 0));
+          await t.pump();
+        }
+        await a.up();
+        await b.up();
+        await t.pumpAndSettle();
+      }
+
+      await pinch(60);
+      expect(scale(), greaterThan(1.6));
+      await _tap(t, _key('zoom-out'));
+      await _tap(t, _key('zoom-out'));
+      await _tap(t, _key('zoom-out'));
+      expect(scale(), 1);
+      expect(view.value.getTranslation().x, 0);
+
+      // two taps in a corner: that corner stays under the finger
+      const corner = Offset(60, 420);
+      final spot = view.toScene(corner);
+      await t.tapAt(corner);
+      await t.pump(const Duration(milliseconds: 60));
+      await t.tapAt(corner);
+      await t.pumpAndSettle();
+      expect(scale(), closeTo(3, .01));
+      expect((view.toScene(corner) - spot).distance, lessThan(1));
+
+      for (var i = 0; i < 9; i++) {
+        await _tap(t, _key('zoom-in'));
+      }
+      expect(scale(), closeTo(8, .01));
+      await _tap(t, _key('map-close'));
+      expect(find.byType(InteractiveViewer), findsNothing);
       await _done(t);
     });
 

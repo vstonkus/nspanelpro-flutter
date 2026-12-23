@@ -220,7 +220,7 @@ class _RoomHeaderState extends State<RoomHeader> {
             final temp = value('temperature'), wet = value('humidity');
             // the clock keeps its size, whatever a sensor has to say
             final readings = ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 280),
+              constraints: const BoxConstraints(maxWidth: 270),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(

@@ -519,6 +519,49 @@ void main() {
     });
   });
 
+  testWidgets('names at the bottom left, and a low row of climate', (t) async {
+    final (_, env) = await _env();
+    await _show(
+      t,
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: buildCard({
+          ..._room,
+          'climate_height': 56,
+          'rows': [
+            {
+              'show_icon': false,
+              'name_at': 'bottom',
+              'lights': [
+                {'entity': 'light.sofa', 'name': 'Sofa', 'icon': 'mdi:sofa'},
+                {'entity': 'light.table', 'name': 'Table'},
+              ],
+            },
+          ],
+        }, env),
+      ),
+    );
+    expect(t.takeException(), isNull);
+    Finder of(String id) => find.byKey(ValueKey<dynamic>(id));
+    Rect tile(String id) => t.getRect(of(id));
+    for (final (id, name) in [('light.sofa', 'Sofa'), ('light.table', 'Table')]) {
+      final at = t.getRect(find.text(name)), all = tile(id);
+      expect(at.left - all.left, lessThan(24));
+      expect(all.bottom - at.bottom, lessThan(48));
+      expect(
+        find.descendant(
+          of: of(id),
+          matching: find.byType(Icon),
+        ),
+        findsNothing,
+      );
+    }
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('Off'), findsWidgets);
+    expect(tile('climate.ac').height, 56);
+    expect(tile('light.sofa').height, greaterThan(300));
+  });
+
   testWidgets('a press on the temperature opens the coming days', (t) async {
     final (fake, env) = await _env();
     final now = DateTime.now();

@@ -273,7 +273,9 @@ climate:                          # up to three; a tap opens the page
 
 A light shows its name, and its brightness under it while it is on. `show_icon: false` leaves
 its icon out, and `text_size: 40` draws the name that large (17 by default) with the brightness
-in proportion; both go on a row or on a single light. A damper is set with a finger on its
+in proportion; both go on a row or on a single light, as does `name_at: bottom`, which puts the
+name and the brightness large at the bottom left. `climate_height: 56` on the card makes the
+buttons at the bottom a narrow row, and leaves the rest to the lights. A damper is set with a finger on its
 column; while it moves, the button of that direction stops it.
 
 A white lamp that can be warm or cool has a slider for it on its page, in steps of 50 K from the
@@ -282,6 +284,10 @@ finger. A list of `presets` of your own takes its place.
 
 The color of a swatch is only drawn; what is sent is the preset's `effect`, `rgb_color`,
 `color_temp_kelvin` or `brightness_pct`, as with any light preset.
+
+`custom:nspanel-header-card` is that top line alone, for a page of other cards: it takes
+`temperature`, `humidity` and `weather`, and is 38 high. The entrance and bathroom pages below
+take the same three.
 
 `custom:nspanel-entrance-card` is the way in and out on one screen, native only. A picture of the
 garage and the gate as they stand, their buttons, a row of lights, a mode, a script for leaving,
@@ -371,7 +377,9 @@ vacuum:
 
 A press while the ventilation runs harder puts it back at once. The vacuum opens a page with the
 map; its room buttons are the names given in the Roborock app, or your own with
-`rooms: [{ id: 16, name: Kitchen }]`. The wrench opens the full text.
+`rooms: [{ id: 16, name: Kitchen }]`. More than six rooms get a page of their own. Rooms without
+a name cannot be chosen, and the page says so. A tap on the map opens it over the whole screen,
+where two fingers, two taps or − and + enlarge it. The wrench opens the full text.
 
 The alarm card is the one with a keypad: when the alarm wants a code, arming or disarming
 opens one full screen, and a refused code says so and clears. It rings the built-in

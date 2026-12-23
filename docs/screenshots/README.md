@@ -18,6 +18,11 @@ Components marked 🧪 are finished but not in `main` yet.
 <td align="center" valign="top"><img src="ventilation.png" width="260" alt="Ventilation"><br>Ventilation 🧪</td>
 <td align="center" valign="top"><img src="dampers.png" width="260" alt="Ventilation dampers"><br>Ventilation dampers 🧪</td>
 </tr>
+<tr>
+<td align="center" valign="top"><img src="room-two-lights.png" width="260" alt="Large lights, names at the bottom, a narrow climate row"><br>Large lights, names at the bottom, a narrow climate row 🧪</td>
+<td align="center" valign="top"><img src="forecast.png" width="260" alt="Tap the temperature: the coming days"><br>Tap the temperature: the coming days 🧪</td>
+<td align="center" valign="top"><img src="header.png" width="260" alt="The top line above other cards"><br>The top line above other cards 🧪</td>
+</tr>
 </table>
 
 ## Entrance page
@@ -45,6 +50,10 @@ Components marked 🧪 are finished but not in `main` yet.
 <tr>
 <td align="center" valign="top"><img src="vacuum.png" width="260" alt="Tap the vacuum: map, rooms, how to clean"><br>Tap the vacuum: map, rooms, how to clean 🧪</td>
 <td align="center" valign="top"><img src="vacuum-care.png" width="260" alt="Tap the wrench: what to clean or replace"><br>Tap the wrench: what to clean or replace 🧪</td>
+</tr>
+<tr>
+<td align="center" valign="top"><img src="vacuum-rooms.png" width="260" alt="Many rooms: a page with large buttons"><br>Many rooms: a page with large buttons 🧪</td>
+<td align="center" valign="top"><img src="vacuum-map.png" width="260" alt="Tap the map: over the whole screen, enlarged"><br>Tap the map: over the whole screen, enlarged 🧪</td>
 </tr>
 </table>
 
