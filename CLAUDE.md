@@ -130,6 +130,13 @@ sounds, TTS through HA, self-update from GitHub Releases, start on boot.
 - Sounds are synthesised by `tool/sounds.py`, which also writes `lib/audio/sounds.dart`;
   edit the script, never the outputs. A test holds the folder and the list equal.
 
+- **Every supported component has a picture in `docs/screenshots`, pushed to GitHub.** Building
+  or changing one means: an entry in `tool/shots/gallery_test.dart`, a row in
+  `docs/screenshots/README.md`, `flutter test tool/shots/gallery_test.dart`, look at the
+  result, commit the pictures that really changed (the clock is in many of them; `git
+  checkout` the rest). The repo is public: invented names, readings and camera pictures
+  only, never a screenshot of the panel. Drop the 🧪 mark when the component reaches `main`.
+
 ## Panel facts (the one in this house)
 
 adb at 10.234.50.233:5555; HA at 10.234.50.2:8123; Mosquitto at 10.234.50.2:1883. Proximity

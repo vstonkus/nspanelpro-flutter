@@ -84,3 +84,9 @@ Components marked 🧪 are finished but not in `main` yet.
 <td align="center" valign="top"><img src="weather-page-tall.png" width="260" alt="Weather"><br>Weather 🧪</td>
 </tr>
 </table>
+
+To draw them again after a change:
+
+```sh
+flutter test tool/shots/gallery_test.dart
+```
