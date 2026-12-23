@@ -16,6 +16,7 @@ class DoorbellConfig {
     this.script = '',
     this.scriptName = '',
     this.scriptIcon = '',
+    this.sound = _defaultSound,
     this.show = const Duration(seconds: 30),
   });
 
@@ -38,6 +39,10 @@ class DoorbellConfig {
   final String scriptIcon;
   final Duration show;
 
+  /// What the panel plays on a ring, as in an announcement; empty for silence.
+  final String sound;
+  static const _defaultSound = 'sound:doorbell';
+
   bool get hasButtons => intercom || script.isNotEmpty;
 
   /// Null without a usable entity and camera.
@@ -54,6 +59,15 @@ class DoorbellConfig {
     final camera = id('camera', 'camera.');
     if (entity.isEmpty || (camera.isEmpty && stream.isEmpty)) return null;
     final seconds = raw['seconds'];
+    final sound = switch (raw['sound']) {
+      null || true => _defaultSound,
+      false => '',
+      // a bare name is one of the built-in sounds
+      final s =>
+        '$s'.contains(RegExp('[:/]')) || '$s'.trim().isEmpty
+            ? '$s'.trim()
+            : 'sound:${'$s'.trim()}',
+    };
     return DoorbellConfig(
       entity: entity,
       camera: camera.isEmpty ? stream : camera,
@@ -63,6 +77,7 @@ class DoorbellConfig {
       script: id('script', 'script.'),
       scriptName: str('script_name'),
       scriptIcon: str('script_icon'),
+      sound: sound,
       show: Duration(
         seconds: (seconds is num ? seconds.round() : 30).clamp(5, 600),
       ),
@@ -89,6 +104,8 @@ class Doorbells {
     required HaStates states,
     required List<DoorbellConfig> bells,
     this.onRing,
+    this.play,
+    this.stopPlaying,
   }) {
     for (final bell in bells) {
       final source = states.listen(bell.entity);
@@ -107,6 +124,49 @@ class Doorbells {
 
   final VoidCallback? onRing;
 
+  /// Plays a sound and completes when it ended or was stopped.
+  final Future<void> Function(String sound)? play;
+  final Future<void> Function()? stopPlaying;
+
+  static const _chimes = 3;
+  static const _chimePause = Duration(milliseconds: 1500);
+  Timer? _chimeAgain;
+
+  /// Which ring the chime is for; null when it is quiet.
+  Object? _chiming;
+  Future<void>? _stopping;
+
+  /// A few times over, until someone reacts.
+  void _chime(DoorbellConfig bell) {
+    hush();
+    final play = this.play;
+    if (bell.sound.isEmpty || play == null) return;
+    final ring = _chiming = Object();
+    var left = _chimes;
+    Future<void> once() async {
+      // the player is shared: not while it is still stopping
+      await _stopping;
+      if (_chiming != ring) return;
+      await play(bell.sound);
+      if (_chiming != ring) return;
+      if (--left == 0) {
+        _chiming = null;
+      } else {
+        _chimeAgain = Timer(_chimePause, once);
+      }
+    }
+
+    unawaited(once());
+  }
+
+  /// Someone noticed: no more chimes for this ring.
+  void hush() {
+    if (_chiming == null) return;
+    _chiming = null;
+    _chimeAgain?.cancel();
+    _stopping = stopPlaying?.call();
+  }
+
   final showing = ValueNotifier<DoorbellConfig?>(null);
   final waiting = ValueNotifier<DoorbellConfig?>(null);
 
@@ -120,6 +180,7 @@ class Doorbells {
     if (on == _talking) return;
     _talking = on;
     if (on) {
+      hush();
       _close?.cancel();
     } else {
       touched();
@@ -129,6 +190,8 @@ class Doorbells {
   void _ring(DoorbellConfig bell) {
     debugPrint('doorbell: ${bell.entity} ringing');
     onRing?.call();
+    // not over a conversation: whoever talks is looking at the panel
+    if (!_talking) _chime(bell);
     final current = showing.value;
     if (current == null || identical(current, bell)) {
       showing.value = bell;
@@ -170,6 +233,7 @@ class Doorbells {
     final next = waiting.value;
     if (next != null) return _show(next);
     _close?.cancel();
+    hush();
     _talking = false;
     debugPrint('doorbell: closed');
     showing.value = null;
@@ -177,6 +241,7 @@ class Doorbells {
 
   void dispose() {
     _close?.cancel();
+    hush();
     for (final u in _unlisten) {
       u();
     }

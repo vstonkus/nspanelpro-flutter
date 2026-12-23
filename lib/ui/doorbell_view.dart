@@ -52,7 +52,7 @@ class _DoorbellViewState extends State<DoorbellView>
   Doorbells get bells => widget.bells;
 
   bool _armed = false;
-  DoorLink? _video, _voice;
+  DoorLink? _link;
   _Talk _talk = _Talk.off;
   _Run _run = _Run.idle;
   int _call = 0;
@@ -63,7 +63,7 @@ class _DoorbellViewState extends State<DoorbellView>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _arm = Timer(_deaf, () => _armed = true);
-    _openVideo();
+    _openLink();
   }
 
   @override
@@ -72,9 +72,9 @@ class _DoorbellViewState extends State<DoorbellView>
     for (final t in [_arm, _retry, _talkLimit, _runShown]) {
       t?.cancel();
     }
-    _video?.state.removeListener(_videoChanged);
-    unawaited(_video?.close());
     _releaseVoice();
+    _link?.state.removeListener(_linkChanged);
+    unawaited(_link?.close());
     super.dispose();
   }
 
@@ -87,20 +87,22 @@ class _DoorbellViewState extends State<DoorbellView>
 
   // ---- picture ---------------------------------------------------------------
 
-  void _openVideo() {
+  void _openLink() {
     if (bell.stream.isEmpty) return;
-    _video = widget.open(bell.stream, talk: false)
-      ..state.addListener(_videoChanged);
+    _retry?.cancel();
+    _link = widget.open(bell.stream, intercom: bell.intercom)
+      ..state.addListener(_linkChanged);
   }
 
-  void _videoChanged() {
-    final link = _video;
+  void _linkChanged() {
+    final link = _link;
     if (link == null || !mounted) return;
     if (link.state.value == LinkState.ended) {
-      link.state.removeListener(_videoChanged);
+      _hangUp(failed: true);
+      link.state.removeListener(_linkChanged);
       unawaited(link.close());
-      _video = null;
-      _retry = Timer(_videoRetry, _openVideo);
+      _link = null;
+      _retry = Timer(_videoRetry, _openLink);
     }
     setState(() {});
   }
@@ -122,22 +124,16 @@ class _DoorbellViewState extends State<DoorbellView>
     setState(() => _talk = _Talk.connecting);
     await widget.microphone?.call(true);
     if (!mounted || call != _call) return;
-    _voice = widget.open(bell.stream, talk: true)
-      ..state.addListener(_voiceChanged);
     _talkLimit = Timer(_longestTalk, _hangUp);
-  }
-
-  void _voiceChanged() {
-    final link = _voice;
-    if (link == null || !mounted) return;
-    switch (link.state.value) {
-      case LinkState.connecting:
-        break;
-      case LinkState.live:
-        setState(() => _talk = _Talk.on);
-      case LinkState.ended:
-        // lost halfway, or never there: either way say so
-        _hangUp(failed: true);
+    // none when it was lost a moment ago
+    if (_link == null) _openLink();
+    try {
+      await _link!.talk();
+      if (!mounted || call != _call) return;
+      setState(() => _talk = _Talk.on);
+    } catch (e) {
+      debugPrint('doorbell: no conversation: $e');
+      if (mounted && call == _call) _hangUp(failed: true);
     }
   }
 
@@ -149,17 +145,15 @@ class _DoorbellViewState extends State<DoorbellView>
   }
 
   void _releaseVoice() {
+    if (_talk == _Talk.off || _talk == _Talk.failed) return;
     _call++;
     _talkLimit?.cancel();
-    final link = _voice;
-    _voice = null;
     final microphone = widget.microphone;
-    if (link != null) {
-      link.state.removeListener(_voiceChanged);
-      unawaited(link.close().whenComplete(() => microphone?.call(false)));
-    } else if (_talk == _Talk.connecting) {
-      unawaited(microphone?.call(false));
-    }
+    unawaited(
+      (_link?.quiet() ?? Future<void>.value()).whenComplete(
+        () => microphone?.call(false),
+      ),
+    );
   }
 
   // ---- script ----------------------------------------------------------------
@@ -186,12 +180,17 @@ class _DoorbellViewState extends State<DoorbellView>
   String _named(String given, String entity) {
     if (given.isNotEmpty) return given;
     final s = widget.env.states.listen(entity).value;
-    return s?.attributes['friendly_name']?.toString() ??
-        entity.split('.').last;
+    return s?.attributes['friendly_name']?.toString() ?? entity.split('.').last;
   }
 
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) => Listener(
+    // whoever touches the panel has noticed
+    onPointerDown: (_) => bells.hush(),
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) => Material(
     // above the navigator there is no Material for the text
     color: Colors.black,
     child: Column(
@@ -230,7 +229,7 @@ class _DoorbellViewState extends State<DoorbellView>
   );
 
   Widget _picture() {
-    final link = _video;
+    final link = _link;
     final live = link?.state.value == LinkState.live ? link!.picture : null;
     return live ??
         LayoutBuilder(

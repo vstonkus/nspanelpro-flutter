@@ -12,23 +12,38 @@ enum LinkState { connecting, live, ended }
 abstract class DoorLink {
   ValueNotifier<LinkState> get state;
 
-  /// The picture, once `live`; null for a talk link.
+  /// The picture, once `live`.
   Widget? get picture;
+
+  /// Opens the microphone and lets the door be heard; done once both are
+  /// connected. Throws when that does not work.
+  Future<void> talk();
+
+  /// Ends [talk], also one that is still connecting; done once the
+  /// microphone is free.
+  Future<void> quiet();
   Future<void> close();
 }
 
-/// Opens [camera]: its picture, or with [talk] its sound and our microphone.
-/// Two links, so that a ring alone never opens the microphone or the door's
-/// speaker.
-typedef DoorLinkOpener = DoorLink Function(String camera, {required bool talk});
+/// Opens [camera]: its picture and, with [intercom], a line to talk over that
+/// stays silent both ways until [DoorLink.talk].
+typedef DoorLinkOpener = DoorLink Function(
+  String camera, {
+  required bool intercom,
+});
 
 DoorLinkOpener haDoorLinks(HaConnection conn) =>
-    (camera, {required talk}) => _HaDoorLink(conn, camera, talk);
+    (camera, {required intercom}) => _HaDoorLink(conn, camera, intercom);
 
 /// Home Assistant passes the offer to its go2rtc; picture and sound then go
 /// between the panel and go2rtc directly.
+///
+/// The line to talk over is part of the offer from the start: go2rtc has to
+/// reconnect to the camera when one is added to a running stream, which takes
+/// seconds and freezes the picture. It has no microphone on it until [talk].
 class _HaDoorLink implements DoorLink {
-  _HaDoorLink(this._conn, this._camera, this._talk) {
+  _HaDoorLink(this._conn, this._camera, this._intercom) {
+    _connected.future.ignore();
     _limit = Timer(_connectLimit, () => _end('no connection in time'));
     unawaited(_open().catchError((Object e) => _end('$e')));
   }
@@ -37,14 +52,21 @@ class _HaDoorLink implements DoorLink {
 
   final HaConnection _conn;
   final String _camera;
-  final bool _talk;
+  final bool _intercom;
 
   @override
   final state = ValueNotifier(LinkState.connecting);
 
   RTCPeerConnection? _pc;
   RTCVideoRenderer? _renderer;
+  RTCRtpSender? _sender;
+  MediaStreamTrack? _door;
   MediaStream? _mic;
+  final _connected = Completer<void>();
+
+  /// Counts [talk] and [quiet]: a step of an older one gives up.
+  int _turn = 0;
+  bool _talking = false;
   Future<void> Function()? _unsubscribe;
   Timer? _limit;
   bool _closed = false;
@@ -55,11 +77,12 @@ class _HaDoorLink implements DoorLink {
   Widget? get picture =>
       _renderer == null || _closed ? null : RTCVideoView(_renderer!);
 
-  String get _what => 'doorbell: $_camera ${_talk ? "talk" : "picture"}';
+  String get _what => 'doorbell: $_camera';
 
   void _end(String why) {
     if (_closed || state.value == LinkState.ended) return;
     debugPrint('$_what ended: $why');
+    if (!_connected.isCompleted) _connected.completeError(StateError(why));
     state.value = LinkState.ended;
   }
 
@@ -83,19 +106,15 @@ class _HaDoorLink implements DoorLink {
   final _opened = Completer<void>();
 
   Future<void> _connect() async {
-    if (_talk) {
-      _mic = await navigator.mediaDevices.getUserMedia({
-        'audio': {
-          'echoCancellation': true,
-          'noiseSuppression': true,
-          'autoGainControl': true,
-        },
-        'video': false,
-      });
-    } else {
-      final r = _renderer = RTCVideoRenderer();
-      await r.initialize();
-      r.onFirstFrameRendered = _live;
+    final r = _renderer = RTCVideoRenderer();
+    await r.initialize();
+    r.onFirstFrameRendered = _live;
+    if (_intercom) {
+      // the call line comes up while the panel is ringing, and with the audio
+      // focus it would stop that sound
+      await Helper.setAndroidAudioConfiguration(
+        AndroidAudioConfiguration(manageAudioFocus: false),
+      );
     }
     if (_closed) return;
 
@@ -104,7 +123,7 @@ class _HaDoorLink implements DoorLink {
     pc.onConnectionState = (s) {
       switch (s) {
         case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
-          if (_talk) _live();
+          if (!_connected.isCompleted) _connected.complete();
         case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
         case RTCPeerConnectionState.RTCPeerConnectionStateClosed:
         case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
@@ -113,7 +132,10 @@ class _HaDoorLink implements DoorLink {
       }
     };
     pc.onTrack = (e) {
-      if (!_closed && !_talk && e.streams.isNotEmpty) {
+      if (_closed) return;
+      if (e.track.kind == 'audio') {
+        _door = e.track..enabled = _talking;
+      } else if (e.streams.isNotEmpty) {
         _renderer?.srcObject = e.streams.first;
       }
     };
@@ -125,43 +147,39 @@ class _HaDoorLink implements DoorLink {
       }
     };
 
-    final recv = RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly);
-    if (_talk) {
+    final recv = RTCRtpTransceiverInit(
+      direction: TransceiverDirection.RecvOnly,
+    );
+    await pc.addTransceiver(
+      kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+      init: recv,
+    );
+    if (_intercom) {
       // two lines: the door's sound and ours are in different codecs, and
       // go2rtc answers one shared line with ours only
-      await pc.addTransceiver(
+      final door = await pc.addTransceiver(
         kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
         init: recv,
       );
-      await pc.addTransceiver(
-        track: _mic!.getAudioTracks().first,
-        init: RTCRtpTransceiverInit(
-          direction: TransceiverDirection.SendOnly,
-          streams: [_mic!],
-        ),
+      door.receiver.track?.enabled = false;
+      final ours = await pc.addTransceiver(
+        kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
+        init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendOnly),
       );
-    } else {
-      await pc.addTransceiver(
-        kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
-        init: recv,
-      );
+      _sender = ours.sender;
     }
-    // the plugin asks for the other kind too unless told not to, and a ring
-    // would play what goes on outside
+    // the plugin asks for sound too unless told not to
     await pc.setLocalDescription(
       await pc.createOffer({
         'mandatory': {
-          'OfferToReceiveAudio': _talk,
-          'OfferToReceiveVideo': !_talk,
+          'OfferToReceiveAudio': _intercom,
+          'OfferToReceiveVideo': true,
         },
         'optional': <Object>[],
       }),
     );
     // all addresses go along in the offer; on a home network that is instant
-    await gathered.future.timeout(
-      const Duration(seconds: 1),
-      onTimeout: () {},
-    );
+    await gathered.future.timeout(const Duration(seconds: 1), onTimeout: () {});
     if (_closed) return;
     final offer = await pc.getLocalDescription();
     if (_closed) return;
@@ -203,35 +221,91 @@ class _HaDoorLink implements DoorLink {
     }
   }
 
+  // ---- talking ---------------------------------------------------------------
+
+  Future<void> _steps = Future.value();
+
+  /// One at a time: a microphone that is still opening must not end up on the
+  /// line after the hang-up that came in between.
+  Future<void> _step(Future<void> Function() run) {
+    final done = _steps.then((_) => run());
+    _steps = done.catchError((Object _) {});
+    return done;
+  }
+
+  @override
+  Future<void> talk() async {
+    final turn = ++_turn;
+    bool current() => !_closed && turn == _turn;
+    await _step(() async {
+      if (!current()) return;
+      _mic ??= await navigator.mediaDevices.getUserMedia({
+        'audio': {
+          'echoCancellation': true,
+          'noiseSuppression': true,
+          'autoGainControl': true,
+        },
+        'video': false,
+      });
+    });
+    await _connected.future;
+    await _step(() async {
+      if (!current()) return;
+      await _sender!.replaceTrack(_mic!.getAudioTracks().first);
+      if (!current()) return;
+      _talking = true;
+      _door?.enabled = true;
+      debugPrint('$_what talking');
+    });
+  }
+
+  @override
+  Future<void> quiet() {
+    _turn++;
+    _silence();
+    return _step(_releaseMic);
+  }
+
+  /// At once, whatever the rest takes.
+  void _silence() {
+    _talking = false;
+    _door?.enabled = false;
+    for (final t in _mic?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
+      t.enabled = false;
+    }
+  }
+
+  Future<void> _releaseMic() async {
+    final mic = _mic;
+    if (mic == null) return;
+    _mic = null;
+    for (final t in mic.getAudioTracks()) {
+      t.enabled = false;
+    }
+    await _quietly(() async => _sender?.replaceTrack(null));
+    for (final t in mic.getTracks()) {
+      await _quietly(t.stop);
+    }
+    await _quietly(mic.dispose);
+    debugPrint('$_what microphone closed');
+  }
+
   @override
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
     _limit?.cancel();
-    // the microphone first, whatever the rest takes
-    _muteMic();
+    if (!_connected.isCompleted) _connected.completeError(StateError('closed'));
+    await quiet();
     await _opened.future;
-    _muteMic();
     await _quietly(() async => _unsubscribe?.call());
     await _quietly(() async => _renderer?.srcObject = null);
     await _quietly(() async {
       await _pc?.close();
       await _pc?.dispose();
     });
-    await _quietly(() async {
-      for (final t in _mic?.getTracks() ?? const <MediaStreamTrack>[]) {
-        await t.stop();
-      }
-      await _mic?.dispose();
-    });
     await _quietly(() async => _renderer?.dispose());
     debugPrint('$_what closed');
-  }
-
-  void _muteMic() {
-    for (final t in _mic?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
-      t.enabled = false;
-    }
   }
 
   Future<void> _quietly(Future<void> Function() release) async {

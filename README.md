@@ -513,9 +513,10 @@ whatever is on the screen, with a button for each thing that is configured. Only
 | `stream` | a camera Home Assistant offers over WebRTC (its built-in go2rtc): live video |
 | `intercom` | `true` for a button that talks to the door through `stream`; the camera needs two-way audio that go2rtc supports |
 | `script` | a script to run, such as one that opens the door; `script_name` and `script_icon` for its button |
+| `sound` | the chime, three times or until someone touches the panel: a built-in sound's name, anything an announcement can play, or `false` for silence. `doorbell` by default; not played during a conversation |
 | `seconds` | how long it stays, 30 by default; a conversation keeps it open |
 
-A ring is silent and opens no microphone: that happens on the intercom button, and ends with the
+A ring opens no microphone and plays nothing from outside: that starts on the intercom button, and ends with the
 button, with the view, when the screen goes off, or after five minutes. Grant the microphone once with
 `adb shell pm grant nl.mennovanhout.nspanel android.permission.RECORD_AUDIO`. The buttons do nothing for
 the first 0.8 seconds, so a finger already on its way does not open a door. Close with the cross or,

@@ -37,16 +37,32 @@ const _plain = DoorbellConfig(
 );
 
 class _FakeLink implements DoorLink {
-  _FakeLink(this.camera, this.talk);
+  _FakeLink(this.camera, this.intercom);
   final String camera;
-  final bool talk;
+  final bool intercom;
   bool closed = false;
+
+  /// The microphone, from the tap on; [connect] is the door answering.
+  bool open = false;
+  Completer<void>? _talk;
+  void connect() => _talk!.complete();
   @override
   final state = ValueNotifier(LinkState.connecting);
   @override
-  Widget? get picture => talk ? null : Text('live $camera');
+  Widget? get picture => Text('live $camera');
   @override
-  Future<void> close() async => closed = true;
+  Future<void> talk() {
+    open = true;
+    return (_talk = Completer()).future;
+  }
+
+  @override
+  Future<void> quiet() async => open = false;
+  @override
+  Future<void> close() async {
+    open = false;
+    closed = true;
+  }
 }
 
 void main() {
@@ -54,6 +70,8 @@ void main() {
   late Doorbells bells;
   late List<_FakeLink> links;
   late List<bool> microphone;
+  late List<String> sounds;
+  late Completer<void> playing;
   var rings = 0;
 
   void state(DoorbellConfig bell, String s) => states.update(
@@ -65,17 +83,22 @@ void main() {
     state(bell, 'on');
   }
 
-  _FakeLink talk() => links.lastWhere((l) => l.talk);
-
   setUp(() {
     rings = 0;
     links = [];
     microphone = [];
+    sounds = [];
+    playing = Completer();
     states = HaStates();
     bells = Doorbells(
       states: states,
       bells: const [_gate, _door, _plain],
       onRing: () => rings++,
+      play: (sound) {
+        sounds.add(sound);
+        return (playing = Completer()).future;
+      },
+      stopPlaying: () async => playing.complete(),
     );
   });
 
@@ -99,8 +122,8 @@ void main() {
                   ),
               settings: Settings(url: 'http://ha:8123', token: 't'),
             ),
-            open: (camera, {required talk}) {
-              final link = _FakeLink(camera, talk);
+            open: (camera, {required intercom}) {
+              final link = _FakeLink(camera, intercom);
               links.add(link);
               return link;
             },
@@ -153,7 +176,8 @@ void main() {
     ring(_gate);
     await t.pump();
     expect(links.single.camera, 'camera.gate_live');
-    expect(links.single.talk, isFalse, reason: 'a ring opens no microphone');
+    expect(links.single.intercom, isTrue);
+    expect(links.single.open, isFalse, reason: 'a ring opens no microphone');
     expect(find.byType(CameraCard), findsOneWidget);
 
     links.single.state.value = LinkState.live;
@@ -199,19 +223,20 @@ void main() {
     await t.tap(find.text('Intercom'));
     await t.pump();
     expect(find.text('Connecting…'), findsOneWidget);
-    expect(talk().camera, 'camera.gate_live');
+    expect(links.single.open, isTrue, reason: 'over the link that is there');
     expect(microphone, [true]);
-    talk().state.value = LinkState.live;
+    links.single.connect();
     await t.pump(const Duration(minutes: 2));
     expect(find.text('Hang up'), findsOneWidget);
     // the picture does not close the view now
     await t.tapAt(const Offset(200, 200));
     await t.pump();
-    expect(talk().closed, isFalse);
+    expect(links.single.open, isTrue);
 
     await t.tap(find.text('Hang up'));
     await t.pump();
-    expect(talk().closed, isTrue);
+    expect(links.single.open, isFalse);
+    expect(links.single.closed, isFalse, reason: 'the picture stays');
     expect(microphone, [true, false]);
     expect(find.text('Intercom'), findsOneWidget);
     await t.pump(const Duration(seconds: 31));
@@ -228,7 +253,8 @@ void main() {
       await armed(t);
       await t.tap(find.text('Intercom'));
       await t.pump();
-      return talk()..state.value = LinkState.live;
+      expect(links.last.open, isTrue);
+      return links.last..connect();
     }
 
     var link = await call();
@@ -245,7 +271,7 @@ void main() {
     ]) {
       t.binding.handleAppLifecycleStateChanged(s);
     }
-    expect(link.closed, isTrue);
+    expect(link.open, isFalse);
     for (final s in [
       AppLifecycleState.hidden,
       AppLifecycleState.inactive,
@@ -258,7 +284,7 @@ void main() {
 
     link = await call();
     await t.pump(const Duration(minutes: 5, seconds: 1));
-    expect(link.closed, isTrue);
+    expect(link.open, isFalse);
     await finish(t);
   });
 
@@ -270,13 +296,18 @@ void main() {
     await armed(t);
     await t.tap(find.text('Intercom'));
     await t.pump();
-    talk().state.value = LinkState.ended;
+    links.single.state.value = LinkState.ended;
     await t.pump();
     expect(find.text('No connection'), findsOneWidget);
-    expect(talk().closed, isTrue);
+    expect(links.single.closed, isTrue);
+    expect(microphone, [true, false]);
+    // at once, not when the picture is due to be tried again
     await t.tap(find.text('No connection'));
     await t.pump();
-    expect(links.where((l) => l.talk).length, 2);
+    expect(links.length, 2);
+    expect(links.last.open, isTrue);
+    await t.pump(const Duration(seconds: 6));
+    expect(links.length, 2, reason: 'one link, not one more for the retry');
     await finish(t);
   });
 
@@ -293,9 +324,10 @@ void main() {
 
     await t.tap(find.text('Intercom'));
     await t.pump();
-    final call = talk();
-    call.state.value = LinkState.live;
+    final call = links.last..connect();
+    sounds.clear();
     ring(_gate);
+    expect(sounds, isEmpty, reason: 'not over a conversation');
     await t.pump();
     expect(bells.showing.value, _door);
     expect(call.closed, isFalse);
@@ -306,6 +338,39 @@ void main() {
     expect(call.closed, isTrue);
     expect(bells.talking, isFalse);
     await finish(t);
+  });
+
+  testWidgets('chimes three times, or until someone reacts', (t) async {
+    await show(t);
+    ring(_gate);
+    await t.pump();
+    for (var i = 0; i < 5; i++) {
+      if (!playing.isCompleted) playing.complete();
+      await t.pump(const Duration(seconds: 2));
+    }
+    expect(sounds, List.filled(3, 'sound:doorbell'));
+
+    sounds.clear();
+    ring(_gate);
+    await t.pump();
+    expect(playing.isCompleted, isFalse);
+    await t.tap(find.text('Gate'), warnIfMissed: false);
+    expect(playing.isCompleted, isTrue, reason: 'stopped halfway');
+    await t.pump(const Duration(seconds: 5));
+    expect(sounds.length, 1);
+    await finish(t);
+  });
+
+  test('sound: a name, a reference, or none', () {
+    String? sound(Object? v) => DoorbellConfig.parse({
+      'entity': 'binary_sensor.door',
+      'camera': 'camera.door',
+      'sound': v,
+    })?.sound;
+    expect(sound(null), 'sound:doorbell');
+    expect(sound('ring'), 'sound:ring');
+    expect(sound('/local/ding.mp3'), '/local/ding.mp3');
+    expect(sound(false), '');
   });
 
   testWidgets('the script button runs only its own script, once', (t) async {

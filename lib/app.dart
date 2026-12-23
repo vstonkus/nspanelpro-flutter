@@ -385,6 +385,9 @@ class _DashboardState extends State<Dashboard> {
       onRing: () {
         if (!widget.display.controller.foreground) Device.bringToFront();
       },
+      play: (sound) =>
+          _announcer.playAndWait(sound, kind: SoundKind.notification),
+      stopPlaying: _announcer.stop,
     );
     for (final b in bells) {
       // asked for now, so the names are there when the bell rings
