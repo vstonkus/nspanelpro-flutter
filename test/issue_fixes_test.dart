@@ -444,6 +444,10 @@ void main() {
         'light_mode': {'entity': 'light.l', 'automation': 'switch.sw'},
         'mode': {'entity': 'switch.sw', 'name': 'Atviros durys'},
         'leave': {'entity': 'script.s', 'name': 'Išvykstu'},
+        'openings': [
+          for (var i = 0; i < 6; i++)
+            {'entity': 'binary_sensor.door', 'name': 'Vaiko 2 kambario durys'},
+        ],
       },
       'calendar': {
         'type': 'custom:nspanel-calendar-card',

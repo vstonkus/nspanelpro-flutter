@@ -316,10 +316,12 @@ openings:                         # up to six; `on` is open
 Home Assistant took the command; what the door does is in the picture.
 
 With `big: true` the card is for the garage itself: opening the garage, both at once, and the
-gate are three large buttons. `lights` and `openings` are then left out.
+gate are three large buttons, and the picture is smaller to make room for them.
 
 ```yaml
 big: true
+garage:
+  open_to: 70                     # how far the large button opens; its page still opens all the way
 both: { entity: script.drive_out, name: Open both }   # your script; it decides what is safe
 light_mode:                       # in place of `lights`: Automatic, On, Off
   entity: light.garage

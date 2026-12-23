@@ -58,8 +58,14 @@ class EntranceCard extends StatelessWidget {
             ),
           ),
     ];
+    final lastRow = [
+      if (modeTile != null) (1, modeTile),
+      if (leaveTile != null) (1, leaveTile),
+      if (openings.isNotEmpty) (2, _Openings(items: openings, env: env)),
+    ];
     final both = _part(config, 'both');
-    final List<(int, List<(int, Widget)>)> rows = config.boolOr('big', false)
+    final big = config.boolOr('big', false);
+    final List<(int, List<(int, Widget)>)> rows = big
         ? [
             (
               104,
@@ -78,11 +84,11 @@ class EntranceCard extends StatelessWidget {
                   (1, _DoorButton.stop(config: garage, env: env)),
                   (1, _DoorButton.close(config: garage, env: env)),
                 ],
-                if (modeTile != null) (1, modeTile),
                 for (final b in gateButtons.skip(1)) (1, gateButton(b)),
               ],
             ),
-            (72, [...lightRow, if (leaveTile != null) (1, leaveTile)]),
+            (74, lightRow),
+            (72, lastRow),
           ]
         : [
             (
@@ -95,26 +101,19 @@ class EntranceCard extends StatelessWidget {
               ],
             ),
             (98, lightRow),
-            (
-              76,
-              [
-                if (modeTile != null) (1, modeTile),
-                if (leaveTile != null) (1, leaveTile),
-                if (openings.isNotEmpty)
-                  (2, _Openings(items: openings, env: env)),
-              ],
-            ),
+            (76, lastRow),
           ];
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          flex: 186,
+          flex: big ? 104 : 186,
           child: _Picture(
             config: config,
             env: env,
             garage: garage,
             gate: gate,
+            small: big,
             // over the margin of the page, to the edges of the screen
             bleed: alone ? Ns.gap : 0,
           ),
@@ -226,11 +225,15 @@ class _Picture extends StatelessWidget {
     required this.garage,
     required this.gate,
     required this.bleed,
+    this.small = false,
   });
   final CardConfig config;
   final PanelEnv env;
   final CardConfig? garage, gate;
   final double bleed;
+
+  /// Both next to their words, to leave the height to the buttons.
+  final bool small;
 
   @override
   Widget build(BuildContext context) {
@@ -268,6 +271,41 @@ class _Picture extends StatelessWidget {
                     env.states.get(gateId),
                     tr,
                   );
+                  final car = env.states.get(carId)?.isOn ?? false;
+                  if (small) {
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(bleed, bleed + 36, 6, 5),
+                      child: Row(
+                        children: [
+                          for (final (config, id, stand, left) in [
+                            (garage, garageId, a, true),
+                            (gate, gateId, b, false),
+                          ])
+                            Expanded(
+                              child: config == null
+                                  ? const SizedBox()
+                                  : _beside(
+                                      config.titleOr(
+                                        friendlyName(env.states.get(id), id),
+                                      ),
+                                      stand,
+                                      _half(
+                                        left,
+                                        EntranceScene(
+                                          garage: a.open,
+                                          gate: b.open,
+                                          gateLeft: _slidesLeft(
+                                            gate ?? const {},
+                                          ),
+                                          car: car,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                        ],
+                      ),
+                    );
+                  }
                   return Column(
                     children: [
                       Expanded(
@@ -280,7 +318,7 @@ class _Picture extends StatelessWidget {
                               garage: a.open,
                               gate: b.open,
                               gateLeft: _slidesLeft(gate ?? const {}),
-                              car: env.states.get(carId)?.isOn ?? false,
+                              car: car,
                             ),
                           ),
                         ),
@@ -356,33 +394,64 @@ class _Picture extends StatelessWidget {
     );
   }
 
-  static Widget _label(String name, _Stand s) => FittedBox(
-    fit: BoxFit.scaleDown,
-    child: Text.rich(
-      TextSpan(
-        text: '$name ',
-        children: [
-          TextSpan(
-            text: s.text,
-            style: TextStyle(
-              color: s.open == null
-                  ? Ns.danger
-                  : s.calm
-                  ? Ns.mint
-                  : entranceWarn,
-            ),
-          ),
-        ],
-      ),
-      maxLines: 1,
-      style: const TextStyle(
-        color: Ns.text,
-        fontSize: 16.5,
-        fontWeight: FontWeight.w700,
-        fontFeatures: Ns.tabular,
+  /// The garage, or the gate, cut out of the picture of both.
+  static Widget _half(bool left, Widget scene) => SizedBox(
+    width: 108,
+    child: FittedBox(
+      alignment: Alignment.bottomCenter,
+      child: ClipRect(
+        child: Align(
+          alignment: left ? Alignment.bottomLeft : Alignment.bottomRight,
+          widthFactor: left ? 222 / 480 : 232 / 480,
+          heightFactor: left ? 1 : 82 / 122,
+          child: scene,
+        ),
       ),
     ),
   );
+
+  static Widget _beside(String name, _Stand s, Widget picture) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      picture,
+      const SizedBox(width: 8),
+      Expanded(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: _label(name, s, lines: true),
+        ),
+      ),
+    ],
+  );
+
+  static Widget _label(String name, _Stand s, {bool lines = false}) =>
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text.rich(
+          TextSpan(
+            text: lines ? '$name\n' : '$name ',
+            children: [
+              TextSpan(
+                text: s.text,
+                style: TextStyle(
+                  color: s.open == null
+                      ? Ns.danger
+                      : s.calm
+                      ? Ns.mint
+                      : entranceWarn,
+                ),
+              ),
+            ],
+          ),
+          maxLines: lines ? 2 : 1,
+          style: const TextStyle(
+            color: Ns.text,
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            fontFeatures: Ns.tabular,
+          ),
+        ),
+      );
 }
 
 /// The car's battery.
@@ -628,6 +697,15 @@ class _DoorButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tr = L.of(context), id = config.str('entity') ?? '';
+    // only the large button stops short; the garage's page opens all the way
+    final to = big && config['open_to'] is num
+        ? config.numOr('open_to', 100).round()
+        : null;
+    // asked for its height, a door that is open further would come down
+    bool enough(HaState s) =>
+        to != null &&
+        s.state != 'closing' &&
+        (s.numAttr('current_position') ?? 0) >= to;
     return ValueListenableBuilder<HaState?>(
       valueListenable: env.states.listen(id),
       builder: (_, s, _) => _Press(
@@ -645,12 +723,17 @@ class _DoorButton extends StatelessWidget {
                 _ => tr.coverStop,
               },
         showLabel: showLabel,
-        enabled: s != null && !s.isBroken,
+        enabled: s != null && !s.isBroken && !enough(s),
         selected: moving != null && s?.state == moving,
         sayDone: false,
         iconSize: big ? _bigIcon : 30,
         labelSize: big ? _bigLabel : 15.5,
-        run: () => env.conn.callService('cover', service, {'entity_id': id}),
+        run: () => to == null
+            ? env.conn.callService('cover', service, {'entity_id': id})
+            : env.conn.callService('cover', 'set_cover_position', {
+                'entity_id': id,
+                'position': to,
+              }),
       ),
     );
   }
@@ -743,31 +826,39 @@ class _LightMode extends StatelessWidget {
           sayDone: false,
           run: run,
         );
-        return EntranceCard._row([
-          part(
-            MdiIcons.motionSensor,
-            tr.lightAuto,
-            there && a.isOn,
-            Ns.mint,
-            automatic,
+        // one switch in one frame, as only one of them can be
+        return Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: Ns.surface,
+            borderRadius: BorderRadius.circular(22),
           ),
-          part(
-            MdiIcons.lightbulbOn,
-            tr.lightOn,
-            there && !a.isOn && lit && l.isOn,
-            entranceWarn,
-            () => byHand('turn_on'),
-            enabled: lit,
-          ),
-          part(
-            MdiIcons.lightbulbOff,
-            tr.lightOff,
-            there && !a.isOn && lit && !l.isOn,
-            const Color(0xFFC9D1DA),
-            () => byHand('turn_off'),
-            enabled: lit,
-          ),
-        ]);
+          child: EntranceCard._row([
+            part(
+              MdiIcons.motionSensor,
+              tr.lightAuto,
+              there && a.isOn,
+              Ns.mint,
+              automatic,
+            ),
+            part(
+              MdiIcons.lightbulbOn,
+              tr.lightOn,
+              there && !a.isOn && lit && l.isOn,
+              entranceWarn,
+              () => byHand('turn_on'),
+              enabled: lit,
+            ),
+            part(
+              MdiIcons.lightbulbOff,
+              tr.lightOff,
+              there && !a.isOn && lit && !l.isOn,
+              const Color(0xFFC9D1DA),
+              () => byHand('turn_off'),
+              enabled: lit,
+            ),
+          ]),
+        );
       },
     );
   }

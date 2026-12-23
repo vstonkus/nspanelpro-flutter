@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:nspanel_app/cards/entrance_scene.dart';
 import 'package:nspanel_app/cards/env.dart';
 import 'package:nspanel_app/cards/registry.dart';
@@ -253,17 +254,46 @@ void main() {
     }
   });
 
+  testWidgets('the large garage button stops at its height, never lowers', (
+    t,
+  ) async {
+    final card = {
+      ..._garagePanel,
+      'garage': {'entity': 'cover.garage', 'name': 'Garage', 'open_to': 70},
+    };
+    for (final (state, at, asked) in [
+      ('closed', 0, true),
+      ('open', 40, true),
+      ('closing', 90, true),
+      ('open', 70, false),
+      ('open', 100, false),
+    ]) {
+      final fake = await _mount(t, {
+        ..._light('on', 'off'),
+        ..._garage(state, at),
+      }, card);
+      await t.tap(_key('open_cover'));
+      await t.pump(const Duration(seconds: 1));
+      expect(
+        [for (final c in fake.calls) c.split(' ').first],
+        [if (asked) 'cover.set_cover_position'],
+        reason: '$state $at',
+      );
+      if (asked) expect(fake.calls.single, contains('"position":70'));
+    }
+  });
+
   testWidgets(
     'light by hand stops the sensor first, automatic asks its script',
     (t) async {
       const off = ('automation.turn_off', 'automation.motion');
-      for (final (label, calls) in [
-        (Strings.en.lightOn, [off, ('light.turn_on', 'light.porch')]),
-        (Strings.en.lightOff, [off, ('light.turn_off', 'light.porch')]),
-        (Strings.en.lightAuto, [('script.turn_on', 'script.auto_light')]),
+      for (final (icon, calls) in [
+        (MdiIcons.lightbulbOn, [off, ('light.turn_on', 'light.porch')]),
+        (MdiIcons.lightbulbOff, [off, ('light.turn_off', 'light.porch')]),
+        (MdiIcons.motionSensor, [('script.turn_on', 'script.auto_light')]),
       ]) {
         final fake = await _mount(t, _light('on', 'on'), _garagePanel);
-        await t.tap(find.text(label).last);
+        await t.tap(find.byIcon(icon));
         await t.pump(const Duration(seconds: 3));
         expect(_calls(fake), calls);
       }
@@ -273,22 +303,19 @@ void main() {
   testWidgets('the light shows who runs it, and nothing when unknown', (
     t,
   ) async {
-    Color ground(String label) {
+    Color ground(IconData icon) {
       final box = t.widget<Container>(
         find
-            .ancestor(
-              of: find.text(label).last,
-              matching: find.byType(Container),
-            )
+            .ancestor(of: find.byIcon(icon), matching: find.byType(Container))
             .first,
       );
       return (box.decoration! as BoxDecoration).color!;
     }
 
-    final labels = [
-      Strings.en.lightAuto,
-      Strings.en.lightOn,
-      Strings.en.lightOff,
+    final icons = [
+      MdiIcons.motionSensor,
+      MdiIcons.lightbulbOn,
+      MdiIcons.lightbulbOff,
     ];
     for (final (automation, light, shown) in [
       ('on', 'on', 0),
@@ -299,17 +326,17 @@ void main() {
     ]) {
       final fake = await _mount(t, _light(automation, light), _garagePanel);
       await t.pumpAndSettle();
-      final idle = ground(Strings.en.coverStop);
+      final idle = ground(MdiIcons.stop);
       expect(
         [
-          for (final (i, l) in labels.indexed)
-            if (ground(l) != idle) i,
+          for (final (i, icon) in icons.indexed)
+            if (ground(icon) != idle) i,
         ],
         [?shown],
         reason: '$automation $light',
       );
       if (shown == null) {
-        await t.tap(find.text(Strings.en.lightOff).last);
+        await t.tap(find.byIcon(MdiIcons.lightbulbOff));
         await t.pump(const Duration(seconds: 1));
         expect(fake.calls, isEmpty);
       }
