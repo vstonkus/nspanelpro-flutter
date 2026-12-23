@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 import '../config/dashboard.dart';
@@ -139,6 +140,12 @@ class _VacuumPageState extends State<_VacuumPage> {
   List<(int, String)> _rooms = const [];
   final _chosen = <int>{};
 
+  /// Home Assistant answered, and the robot has no names for its rooms.
+  bool _unnamed = false;
+
+  /// More than these get a page of their own, with room for a finger.
+  static const _beside = 6;
+
   CardConfig get c => widget.config;
   PanelEnv get env => widget.env;
   String get _id => c.str('entity') ?? '';
@@ -154,7 +161,7 @@ class _VacuumPageState extends State<_VacuumPage> {
   }
 
   /// The names are given in the Roborock app. Without them there are no
-  /// buttons, and the map has the width.
+  /// buttons, only a line that says so.
   Future<void> _askRooms() async {
     try {
       final r = await env.conn.send({
@@ -173,7 +180,11 @@ class _VacuumPageState extends State<_VacuumPage> {
               for (final e in (m['rooms'] as Map).entries)
                 if (int.tryParse('${e.key}') case final id?) (id, '${e.value}'),
       ]..sort((a, b) => a.$2.compareTo(b.$2));
-      if (mounted && found.isNotEmpty) setState(() => _rooms = found);
+      if (!mounted) return;
+      setState(() {
+        _rooms = found;
+        _unnamed = maps is List && found.isEmpty;
+      });
     } catch (e) {
       debugPrint('vacuum rooms: $e');
     }
@@ -223,13 +234,20 @@ class _VacuumPageState extends State<_VacuumPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(flex: 23, child: _map()),
-                      if (_rooms.isNotEmpty) ...[
+                      if (_rooms.isNotEmpty && _rooms.length <= _beside) ...[
                         const SizedBox(width: 8),
                         Expanded(flex: 20, child: _roomButtons(!busy)),
                       ],
                     ],
                   ),
                 ),
+                if (_rooms.length > _beside) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(height: 54, child: _pick(tr)),
+                ] else if (_unnamed) ...[
+                  const SizedBox(height: 8),
+                  _hint(tr),
+                ],
                 const SizedBox(height: 8),
                 SizedBox(
                   height: 54,
@@ -276,31 +294,105 @@ class _VacuumPageState extends State<_VacuumPage> {
   );
 
   Widget _map() {
-    final s = env.states.get(c.str('map') ?? '');
-    final path = s?.attr<String>('entity_picture');
-    final empty = Icon(MdiIcons.floorPlan, size: 72, color: Ns.surface2);
-    return Container(
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: Ns.surface,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: path == null
-          ? empty
-          : Image(
-              // its state is the time of the picture: a new one, a new address
-              image: ResizeImage(
-                vacuumPicture(
-                  '${env.settings.resolve(path)}'
-                  '${path.contains('?') ? '&' : '?'}at=${Uri.encodeQueryComponent(s!.state)}',
+    final can = _picture(c, env, 640) != null;
+    return Semantics(
+      button: can,
+      label: L.of(context).map,
+      child: GestureDetector(
+        key: const ValueKey('map'),
+        behavior: HitTestBehavior.opaque,
+        onTap: !can
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                showControlSheetBuilder(
+                  context,
+                  (_) => _MapPage(config: c, env: env),
+                );
+              },
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: Ns.surface,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _MapPicture(config: c, env: env, width: 640),
+              if (can)
+                Align(
+                  alignment: Alignment.bottomRight,
+                  child: _round(MdiIcons.magnifyPlusOutline, 38, 22),
                 ),
-                width: 640,
-                policy: ResizeImagePolicy.fit,
-              ),
-              fit: BoxFit.contain,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => empty,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _hint(Strings tr) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+    decoration: BoxDecoration(
+      color: Ns.surface,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Row(
+      children: [
+        Icon(MdiIcons.floorPlan, size: 24, color: Ns.muted),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            tr.vacuumNoRooms,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Ns.muted,
+              fontSize: 14.5,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
             ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// To the page with the rooms; after it, the names of the chosen ones.
+  Widget _pick(Strings tr) {
+    final names = [
+      for (final (id, name) in _rooms)
+        if (_chosen.contains(id)) name,
+    ];
+    return Press(
+      key: const ValueKey('rooms'),
+      wide: true,
+      icon: MdiIcons.floorPlan,
+      iconSize: 28,
+      label: names.isEmpty ? tr.vacuumPickRooms : names.join(', '),
+      labelSize: 17,
+      selected: names.isNotEmpty,
+      selectedColor: Ns.sky,
+      sayDone: false,
+      run: () async {
+        unawaited(
+          showControlSheetBuilder(
+            context,
+            (_) => _RoomsPage(
+              config: c,
+              env: env,
+              rooms: _rooms,
+              chosen: _chosen,
+              onChanged: () {
+                if (mounted) setState(() {});
+              },
+              start: () => _start(false),
+            ),
+          ),
+        );
+        return true;
+      },
     );
   }
 
@@ -450,15 +542,319 @@ class _VacuumPageState extends State<_VacuumPage> {
   }
 }
 
+// ---- its map ---------------------------------------------------------------
+
+/// Null while there is none.
+ImageProvider? _picture(CardConfig c, PanelEnv env, int width) {
+  final s = env.states.get(c.str('map') ?? '');
+  final path = s?.attr<String>('entity_picture');
+  if (path == null) return null;
+  // its state is the time of the picture: a new one, a new address
+  return ResizeImage(
+    vacuumPicture(
+      '${env.settings.resolve(path)}'
+      '${path.contains('?') ? '&' : '?'}at=${Uri.encodeQueryComponent(s!.state)}',
+    ),
+    width: width,
+    policy: ResizeImagePolicy.fit,
+  );
+}
+
+class _MapPicture extends StatelessWidget {
+  const _MapPicture({
+    required this.config,
+    required this.env,
+    required this.width,
+  });
+  final CardConfig config;
+  final PanelEnv env;
+
+  /// Pixels to decode: more when it will be enlarged.
+  final int width;
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = Icon(MdiIcons.floorPlan, size: 72, color: Ns.surface2);
+    final picture = _picture(config, env, width);
+    if (picture == null) return empty;
+    return Image(
+      image: picture,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => empty,
+    );
+  }
+}
+
+Widget _round(IconData icon, double size, double iconSize) => Container(
+  width: size,
+  height: size,
+  alignment: Alignment.center,
+  decoration: const BoxDecoration(
+    shape: BoxShape.circle,
+    color: Color(0xE0262B34),
+  ),
+  child: Icon(icon, size: iconSize, color: Ns.text),
+);
+
+/// The map over the whole screen. Two fingers or the buttons enlarge it, one
+/// finger moves it, two taps go to that spot and back.
+class _MapPage extends StatefulWidget {
+  const _MapPage({required this.config, required this.env});
+  final CardConfig config;
+  final PanelEnv env;
+
+  @override
+  State<_MapPage> createState() => _MapPageState();
+}
+
+class _MapPageState extends State<_MapPage> {
+  static const _most = 8.0;
+  final _view = TransformationController();
+  Offset _tapped = Offset.zero;
+
+  @override
+  void dispose() {
+    _view.dispose();
+    super.dispose();
+  }
+
+  /// [at], a point of the screen, stays where it is.
+  void _zoom(double times, Offset at, Size size) {
+    HapticFeedback.selectionClick();
+    final scale = (_view.value.getMaxScaleOnAxis() * times).clamp(1.0, _most);
+    final spot = _view.toScene(at);
+    // never past the edges of the picture
+    double shift(double at, double spot, double side) =>
+        (at - spot * scale).clamp(side - side * scale, 0.0);
+    _view.value = Matrix4.identity()
+      ..translateByDouble(
+        shift(at.dx, spot.dx, size.width),
+        shift(at.dy, spot.dy, size.height),
+        0,
+        1,
+      )
+      ..scaleByDouble(scale, scale, 1, 1);
+  }
+
+  Widget _button(String key, IconData icon, String label, VoidCallback run) =>
+      Semantics(
+        button: true,
+        label: label,
+        child: GestureDetector(
+          key: ValueKey(key),
+          behavior: HitTestBehavior.opaque,
+          onTap: run,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: _round(icon, 60, 32),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = L.of(context);
+    return Scaffold(
+      backgroundColor: Ns.ground,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (_, box) {
+            final size = box.biggest, middle = size.center(Offset.zero);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  onDoubleTapDown: (d) => _tapped = d.localPosition,
+                  onDoubleTap: () => _zoom(
+                    _view.value.getMaxScaleOnAxis() > 1.05 ? 1 / _most : 3,
+                    _tapped,
+                    size,
+                  ),
+                  child: InteractiveViewer(
+                    transformationController: _view,
+                    minScale: 1,
+                    maxScale: _most,
+                    child: ListenableBuilder(
+                      listenable: _listen(widget.config, widget.env),
+                      builder: (_, _) => SizedBox.fromSize(
+                        size: size,
+                        child: _MapPicture(
+                          config: widget.config,
+                          env: widget.env,
+                          width: 1600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: _button(
+                    'map-close',
+                    Icons.close_rounded,
+                    MaterialLocalizations.of(context).closeButtonLabel,
+                    () => Navigator.of(context).maybePop(),
+                  ),
+                ),
+                Positioned(
+                  right: 4,
+                  bottom: 4,
+                  child: Row(
+                    children: [
+                      _button(
+                        'zoom-out',
+                        Icons.remove_rounded,
+                        tr.zoomOut,
+                        () => _zoom(1 / 1.6, middle, size),
+                      ),
+                      _button(
+                        'zoom-in',
+                        Icons.add_rounded,
+                        tr.zoomIn,
+                        () => _zoom(1.6, middle, size),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+// ---- its rooms -------------------------------------------------------------
+
+class _RoomsPage extends StatefulWidget {
+  const _RoomsPage({
+    required this.config,
+    required this.env,
+    required this.rooms,
+    required this.chosen,
+    required this.onChanged,
+    required this.start,
+  });
+  final CardConfig config;
+  final PanelEnv env;
+  final List<(int, String)> rooms;
+
+  /// Shared with the page it came from.
+  final Set<int> chosen;
+  final VoidCallback onChanged;
+  final Future<bool> Function() start;
+
+  @override
+  State<_RoomsPage> createState() => _RoomsPageState();
+}
+
+class _RoomsPageState extends State<_RoomsPage> {
+  void _toggle(int id) {
+    setState(() {
+      if (!widget.chosen.remove(id)) widget.chosen.add(id);
+    });
+    widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = L.of(context), rooms = widget.rooms, n = widget.chosen.length;
+    final across = rooms.length > 8 ? 3 : 2;
+    return ListenableBuilder(
+      listenable: _listen(widget.config, widget.env),
+      builder: (_, _) {
+        final now = _doing(widget.config, widget.env, tr);
+        // a paused robot goes on with what it had
+        final free = const {'docked', 'idle', 'error'}.contains(now.state);
+        return ControlSheet(
+          title: tr.vacuumRooms,
+          state: now.text,
+          value: 0,
+          showLevel: false,
+          accent: now.color == Ns.muted ? Ns.sky : now.color,
+          fromTop: false,
+          step: 1,
+          actions: const [],
+          detail: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < rooms.length; i += across) ...[
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var k = i; k < i + across; k++) ...[
+                          if (k > i) const SizedBox(width: 8),
+                          Expanded(
+                            child: k >= rooms.length
+                                ? const SizedBox()
+                                : _Choice(
+                                    label: rooms[k].$2,
+                                    size: 18,
+                                    selected: widget.chosen.contains(
+                                      rooms[k].$1,
+                                    ),
+                                    color: Ns.sky,
+                                    onTap: free
+                                        ? () => _toggle(rooms[k].$1)
+                                        : null,
+                                  ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                SizedBox(
+                  height: 64,
+                  child: Press(
+                    key: const ValueKey('start-rooms'),
+                    wide: true,
+                    icon: MdiIcons.play,
+                    iconSize: 32,
+                    label: tr.vacuumChosen(n),
+                    labelSize: 18,
+                    enabled: free && n > 0,
+                    selected: free && n > 0,
+                    selectedColor: Ns.mint,
+                    run: () async {
+                      final ok = await widget.start();
+                      if (ok && context.mounted) {
+                        unawaited(Navigator.of(context).maybePop());
+                      }
+                      return ok;
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _Choice extends StatelessWidget {
   const _Choice({
     required this.label,
     required this.selected,
     required this.onTap,
     this.icon,
+    this.size = 15,
     this.color = const Color(0xFFC9D1DA),
   });
   final IconData? icon;
+
+  /// Of the words, without an icon.
+  final double size;
   final String label;
   final bool selected;
   final Color color;
@@ -492,7 +888,7 @@ class _Choice extends StatelessWidget {
                       label,
                       style: TextStyle(
                         color: fg,
-                        fontSize: icon == null ? 15 : 12.5,
+                        fontSize: icon == null ? size : 12.5,
                         height: 1.2,
                         fontWeight: FontWeight.w700,
                       ),

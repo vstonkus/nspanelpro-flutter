@@ -228,6 +228,18 @@ class Strings {
   String get vacuumAll => _t('Clean all', 'Alles zuigen', 'Alles reinigen', 'Valyti viską');
   String vacuumChosen(int n) =>
       _t('Clean chosen: $n', 'Gekozen: $n', 'Auswahl: $n', 'Valyti pažymėtus: $n');
+  String get vacuumRooms => _t('Rooms', 'Kamers', 'Räume', 'Kambariai');
+  String get vacuumPickRooms =>
+      _t('Choose rooms', 'Kamers kiezen', 'Räume wählen', 'Pasirinkti kambarius');
+  String get vacuumNoRooms => _t(
+    'Name the rooms in the Roborock app and they can be chosen here',
+    'Geef de kamers een naam in de Roborock-app om ze hier te kiezen',
+    'Räume in der Roborock-App benennen, dann sind sie hier wählbar',
+    'Suteikite kambariams vardus Roborock programėlėje – tada juos galėsite rinktis čia',
+  );
+  String get map => _t('Map', 'Kaart', 'Karte', 'Žemėlapis');
+  String get zoomIn => _t('Larger', 'Groter', 'Größer', 'Didinti');
+  String get zoomOut => _t('Smaller', 'Kleiner', 'Kleiner', 'Mažinti');
   String get vacuumPause => _t('Pause', 'Pauze', 'Pause', 'Pauzė');
   String get vacuumResume => _t('Resume', 'Verder', 'Weiter', 'Tęsti');
   String get vacuumHome => _t('Home', 'Terug', 'Zurück', 'Namo');

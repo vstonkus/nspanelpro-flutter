@@ -62,6 +62,8 @@ Widget buildCard(CardConfig c, PanelEnv env) {
       return CoverCard(config: c, env: env);
     case 'nspanel-room-card':
       return RoomCard(config: c, env: env);
+    case 'nspanel-header-card':
+      return HeaderCard(config: c, env: env);
     case 'nspanel-entrance-card':
       return EntranceCard(config: c, env: env);
     case 'nspanel-bath-card':

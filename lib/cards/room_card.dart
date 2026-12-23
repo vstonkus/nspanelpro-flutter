@@ -18,6 +18,7 @@ import 'climate_control.dart';
 import 'climate_page.dart';
 import 'echo.dart';
 import 'env.dart';
+import 'forecast_page.dart';
 import 'light_capabilities.dart';
 import 'light_controls.dart';
 import 'light_sheet.dart';
@@ -38,6 +39,16 @@ class RoomCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = config.maps('rows');
     final climate = config.maps('climate').take(3).toList();
+    final slim = config['climate_height'] as num?;
+    final air = _row([
+      for (final c in climate)
+        _RoomClimate(
+          key: ValueKey(c['entity']),
+          config: c,
+          env: env,
+          slim: slim != null && slim < 76,
+        ),
+    ]);
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -56,19 +67,20 @@ class RoomCard extends StatelessWidget {
                   config: l,
                   env: env,
                   dims: l.boolOr('dim', row.boolOr('dim', true)),
+                  icon: l.boolOr('show_icon', row.boolOr('show_icon', true)),
+                  low: (l.str('name_at') ?? row.str('name_at')) == 'bottom',
+                  textSize: ((l['text_size'] ?? row['text_size']) as num?)
+                      ?.toDouble(),
                 ),
             ]),
           ),
         ],
         if (climate.isNotEmpty) ...[
           const SizedBox(height: _gap),
-          Expanded(
-            flex: 78,
-            child: _row([
-              for (final c in climate)
-                _RoomClimate(key: ValueKey(c['entity']), config: c, env: env),
-            ]),
-          ),
+          if (slim != null)
+            SizedBox(height: slim.toDouble().clamp(48, 200), child: air)
+          else
+            Expanded(flex: 78, child: air),
         ],
       ],
     );
@@ -101,6 +113,23 @@ class RoomCard extends StatelessWidget {
 }
 
 // ---- the line on top -------------------------------------------------------
+
+/// That line alone, for a page of other cards.
+class HeaderCard extends StatelessWidget {
+  const HeaderCard({super.key, required this.config, required this.env});
+  final CardConfig config;
+  final PanelEnv env;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    minScaleFactor: .8,
+    maxScaleFactor: 1.15,
+    child: SizedBox(
+      height: RoomCard._header,
+      child: RoomHeader(config: config, env: env),
+    ),
+  );
+}
 
 class RoomHeader extends StatefulWidget {
   const RoomHeader({
@@ -190,7 +219,7 @@ class _RoomHeaderState extends State<RoomHeader> {
             final outside = weather?.numAttr('temperature');
             final temp = value('temperature'), wet = value('humidity');
             // the clock keeps its size, whatever a sensor has to say
-            return ConstrainedBox(
+            final readings = ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 280),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -218,6 +247,24 @@ class _RoomHeaderState extends State<RoomHeader> {
                         '${fmt(outside, 0)}°',
                       ),
                   ],
+                ),
+              ),
+            );
+            if (weather == null) return readings;
+            return Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  openForecastPage(context, widget.env, weather.entityId);
+                },
+                // the readings alone can be narrower than a finger
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 110),
+                  height: 38,
+                  alignment: Alignment.centerRight,
+                  child: readings,
                 ),
               ),
             );
@@ -262,10 +309,20 @@ class RoomLight extends StatefulWidget {
     required this.dims,
     this.narrow = false,
     this.large = false,
+    this.icon = true,
+    this.low = false,
+    this.textSize,
   });
   final CardConfig config;
   final PanelEnv env;
-  final bool dims;
+  final bool dims, icon;
+
+  /// The name and the level at the bottom left, not in the middle.
+  final bool low;
+
+  /// The name's size, on one line, with the level in proportion. Null: the
+  /// usual small text.
+  final double? textSize;
 
   /// Four in a row: the name on one line, as large as fits.
   final bool narrow;
@@ -395,6 +452,8 @@ class _RoomLightState extends State<RoomLight> with EchoMixin, LightTap {
                             ? tr.unavailable
                             : lit && caps.brightness
                             ? '${(level * 100).round()}%'
+                            : widget.low
+                            ? (lit ? tr.on : tr.off)
                             : '',
                       ),
                     ],
@@ -408,75 +467,104 @@ class _RoomLightState extends State<RoomLight> with EchoMixin, LightTap {
     );
   }
 
-  Widget _oneLine(Widget text) => widget.narrow
-      ? FittedBox(fit: BoxFit.scaleDown, child: text)
-      : text;
+  bool get _single => widget.narrow || widget.textSize != null;
+
+  Widget _oneLine(Widget text) =>
+      _single ? FittedBox(fit: BoxFit.scaleDown, child: text) : text;
 
   /// The name in the middle; the level under it only while there is one, in
   /// room that is always kept, so the name stays where it is.
-  Widget _face(IconData icon, String name, bool lit, String note) => Padding(
-    padding: widget.narrow
-        ? const EdgeInsets.fromLTRB(6, 9, 6, 5)
-        : widget.large
-        ? const EdgeInsets.fromLTRB(8, 18, 8, 14)
-        : const EdgeInsets.fromLTRB(8, 9, 8, 5),
-    child: Column(
-      children: [
-        Icon(
-          icon,
-          size: widget.large ? 38 : 26,
-          color: lit ? Ns.text : Ns.muted,
-          shadows: lit ? Ns.shadow : null,
-        ),
-        Expanded(
-          child: Center(
-            child: _oneLine(
-              Text(
-                name,
-                maxLines: widget.narrow ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: lit ? Ns.text : Ns.text.withValues(alpha: .86),
-                  fontSize: widget.narrow
-                      ? 15.5
-                      : widget.large
-                      ? 19
-                      : 17,
-                  height: 1.12,
-                  fontWeight: FontWeight.w700,
-                  shadows: lit ? Ns.shadow : null,
-                ),
+  Widget _face(IconData icon, String name, bool lit, String note) {
+    final size = widget.textSize ?? (widget.low ? 26.0 : null);
+    final large = widget.large;
+    final sign = Icon(
+      icon,
+      size: large ? 38 : 26,
+      color: lit ? Ns.text : Ns.muted,
+      shadows: lit ? Ns.shadow : null,
+    );
+    Widget level(String text) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: lit ? Ns.text : Ns.muted,
+        fontSize: widget.low
+            ? max(16, size! * .62)
+            : size != null
+            ? size * .75
+            : large
+            ? 17
+            : 13.5,
+        height: 1.2,
+        fontWeight: FontWeight.w600,
+        fontFeatures: Ns.tabular,
+        shadows: lit ? Ns.shadow : null,
+      ),
+    );
+    final title = Text(
+      name,
+      maxLines: _single ? 1 : 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: widget.low ? TextAlign.left : TextAlign.center,
+      style: TextStyle(
+        color: lit ? Ns.text : Ns.text.withValues(alpha: .86),
+        fontSize:
+            size ??
+            (widget.narrow
+                ? 15.5
+                : large
+                ? 19
+                : 17),
+        height: 1.12,
+        fontWeight: FontWeight.w700,
+        shadows: lit ? Ns.shadow : null,
+      ),
+    );
+    if (widget.low) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.icon) sign,
+            Expanded(
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: _oneLine(title),
               ),
             ),
-          ),
+            const SizedBox(height: 3),
+            level(note),
+          ],
         ),
-        Text(
-          note,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: lit ? Ns.text : Ns.muted,
-            fontSize: widget.large ? 17 : 13.5,
-            height: 1.2,
-            fontWeight: FontWeight.w600,
-            fontFeatures: Ns.tabular,
-            shadows: lit ? Ns.shadow : null,
-          ),
-        ),
-      ],
-    ),
-  );
+      );
+    }
+    return Padding(
+      padding: widget.narrow
+          ? const EdgeInsets.fromLTRB(6, 9, 6, 5)
+          : large
+          ? const EdgeInsets.fromLTRB(8, 18, 8, 14)
+          : const EdgeInsets.fromLTRB(8, 9, 8, 5),
+      child: Column(
+        children: [
+          if (widget.icon)
+            sign
+          else
+            // as high as the level, so the name is in the middle of the tile
+            level(''),
+          Expanded(child: Center(child: _oneLine(title))),
+          level(note),
+        ],
+      ),
+    );
+  }
 }
 
 /// A block the size of the tile, slid down until its edge is at the level:
 /// following a finger is one transform.
 class _Fill extends StatelessWidget {
-  const _Fill({
-    required this.color,
-    required this.level,
-    required this.moving,
-  });
+  const _Fill({required this.color, required this.level, required this.moving});
   final Color color;
   final double level;
   final bool moving;
@@ -502,9 +590,15 @@ class _Fill extends StatelessWidget {
 // ---- air conditioner, ventilation ------------------------------------------
 
 class _RoomClimate extends StatefulWidget {
-  const _RoomClimate({super.key, required this.config, required this.env});
+  const _RoomClimate({
+    super.key,
+    required this.config,
+    required this.env,
+    required this.slim,
+  });
   final CardConfig config;
   final PanelEnv env;
+  final bool slim;
 
   @override
   State<_RoomClimate> createState() => _RoomClimateState();
@@ -544,7 +638,9 @@ class _RoomClimateState extends State<_RoomClimate> {
           child: Opacity(
             opacity: broken ? .45 : 1,
             child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+              padding: widget.slim
+                  ? const EdgeInsets.fromLTRB(10, 2, 6, 2)
+                  : const EdgeInsets.fromLTRB(12, 6, 8, 6),
               decoration: BoxDecoration(
                 color: Ns.surface,
                 borderRadius: BorderRadius.circular(Ns.radius),
@@ -552,19 +648,19 @@ class _RoomClimateState extends State<_RoomClimate> {
               child: Row(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: widget.slim ? 34 : 44,
+                    height: widget.slim ? 34 : 44,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: (color ?? Ns.muted).withValues(alpha: .2),
                     ),
                     child: Icon(
                       mdi(c.str('icon'), MdiIcons.thermostat),
-                      size: 26,
+                      size: widget.slim ? 21 : 26,
                       color: color ?? Ns.muted,
                     ),
                   ),
-                  const SizedBox(width: 11),
+                  SizedBox(width: widget.slim ? 9 : 11),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,

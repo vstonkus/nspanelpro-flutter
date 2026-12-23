@@ -13,6 +13,7 @@ import '../ha/states.dart';
 import '../l10n/strings.dart';
 import '../util/fmt.dart';
 import '../util/icons.dart';
+import 'forecast_day.dart';
 import 'theme.dart';
 
 /// The screensaver with `style: week`: a big clock with the weather now, the
@@ -203,92 +204,10 @@ class _SaverWeekState extends State<SaverWeek> with ForecastFeed<SaverWeek> {
       children: [
         for (final d in days)
           Expanded(
-            child: _Day(day: d, lo: lo, span: max(hi - lo, 1)),
+            child: ForecastDay(day: d, lo: lo, span: max(hi - lo, 1)),
           ),
         // fewer days than five keep the height of a day
         for (var i = days.length; i < 5; i++) const Expanded(child: SizedBox()),
-      ],
-    );
-  }
-}
-
-/// One day: its bar runs from the low to the high, on the scale all the days
-/// share, so a cold day sits to the left of a warm one.
-class _Day extends StatelessWidget {
-  const _Day({required this.day, required this.lo, required this.span});
-  final Map<dynamic, dynamic> day;
-  final double lo, span;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = DateTime.tryParse('${day['datetime']}')?.toLocal();
-    final high = (day['temperature'] as num?)?.toDouble();
-    final low = (day['templow'] as num?)?.toDouble() ?? high;
-    Widget degrees(double? v, Color color, FontWeight weight, TextAlign at) =>
-        SizedBox(
-          width: 40,
-          child: Text(
-            v == null ? '' : '${fmt(v, 0)}°'.replaceFirst('-0°', '0°'),
-            textAlign: at,
-            style: TextStyle(
-              color: color,
-              fontSize: 16.5,
-              fontWeight: weight,
-              fontFeatures: Ns.tabular,
-            ),
-          ),
-        );
-    return Row(
-      children: [
-        const SizedBox(width: 6),
-        SizedBox(
-          width: 60,
-          child: Text(
-            t == null ? '' : L.of(context).dayShort(t),
-            style: const TextStyle(
-              color: Ns.text,
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        Icon(
-          mdi(weatherIcons[day['condition']] ?? 'mdi:weather-cloudy'),
-          size: 26,
-          color: const Color(0xFFC9D1DD),
-        ),
-        const SizedBox(width: 8),
-        degrees(low, Ns.muted, FontWeight.w500, TextAlign.right),
-        const SizedBox(width: 12),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (_, box) {
-              final w = box.maxWidth;
-              final from = low == null ? 0.0 : (low - lo) / span * w;
-              final to = high == null ? 0.0 : (high - lo) / span * w;
-              // a day of one temperature is still a dot
-              final width = max(to - from, 8.0);
-              return Container(
-                height: 8,
-                alignment: Alignment.centerLeft,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF262B34),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Container(
-                  width: width,
-                  margin: EdgeInsets.only(left: min(from, w - width)),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [Ns.sky, Ns.amber]),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(width: 12),
-        degrees(high, Ns.text, FontWeight.w700, TextAlign.left),
       ],
     );
   }

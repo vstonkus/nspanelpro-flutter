@@ -197,6 +197,29 @@ void main() {
     expect(data['brightness_pct'], greaterThan(60));
   });
 
+  testWidgets('a row can leave the icons out and draw large names', (t) async {
+    final (_, env) = await _env();
+    const card = {
+      'type': 'custom:nspanel-room-card',
+      'rows': [
+        {
+          'show_icon': false,
+          'text_size': 40,
+          'lights': [
+            {'entity': 'light.sofa', 'name': 'Sofa'},
+            {'entity': 'light.table', 'name': 'Background', 'show_icon': true},
+          ],
+        },
+      ],
+    };
+    await _show(t, buildCard(card, env));
+    expect(find.byType(Icon), findsOneWidget);
+    expect(t.widget<Text>(find.text('Sofa')).style!.fontSize, 40);
+    expect(t.widget<Text>(find.text('50%')).style!.fontSize, 30);
+    expect(find.text('Off'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('a drag Android takes away sends nothing', (t) async {
     final fake = await _mount(t);
     final g = await t.startGesture(t.getCenter(find.text('Sofa')));
@@ -494,6 +517,54 @@ void main() {
       await t.pump(const Duration(seconds: 1));
       expect(fake.calls, isEmpty);
     });
+  });
+
+  testWidgets('a press on the temperature opens the coming days', (t) async {
+    final (fake, env) = await _env();
+    final now = DateTime.now();
+    fake.forecast = [
+      for (var i = 0; i < 6; i++)
+        {
+          'datetime': DateTime(
+            now.year,
+            now.month,
+            now.day + i,
+            12,
+          ).toUtc().toIso8601String(),
+          'condition': 'rainy',
+          'temperature': 11 + i,
+          'templow': -i,
+          'precipitation_probability': i == 0 ? 43 : 0,
+          'precipitation': 0,
+        },
+    ];
+    await _show(
+      t,
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: buildCard({
+          'type': 'custom:nspanel-room-card',
+          'weather': 'weather.w',
+          'rows': _room['rows'],
+        }, env),
+      ),
+    );
+    // beside the short reading, still inside its press area
+    await t.tapAt(t.getCenter(find.text('5°')) - const Offset(60, 0));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 200));
+    await t.pump();
+    expect(find.text(Strings.en.calToday), findsOneWidget);
+    for (var i = 0; i < 6; i++) {
+      expect(find.text('${11 + i}°'), findsOneWidget);
+    }
+    expect(find.text('43%'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.tap(find.byIcon(Icons.close));
+    await t.pumpAndSettle();
+    expect(find.text(Strings.en.calToday), findsNothing);
+    expect(fake.calls, isEmpty);
+    await t.pumpWidget(const SizedBox());
   });
 
   group('style: week', () {
