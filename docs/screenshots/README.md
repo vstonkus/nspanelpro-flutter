@@ -31,6 +31,7 @@ Components marked 🧪 are finished but not in `main` yet.
 <tr>
 <td align="center" valign="top"><img src="drive-out.png" width="260" alt="In the garage: large buttons, light on its sensor"><br>In the garage: large buttons, light on its sensor 🧪</td>
 <td align="center" valign="top"><img src="drive-out-by-hand.png" width="260" alt="Light by hand: the sensor is off"><br>Light by hand: the sensor is off 🧪</td>
+<td align="center" valign="top"><img src="entrance-small.png" width="260" alt="A lower picture, taller buttons"><br>A lower picture, taller buttons 🧪</td>
 </tr>
 </table>
 

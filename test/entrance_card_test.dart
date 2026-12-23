@@ -254,34 +254,48 @@ void main() {
     }
   });
 
-  testWidgets('the large garage button stops at its height, never lowers', (
-    t,
-  ) async {
-    final card = {
-      ..._garagePanel,
-      'garage': {'entity': 'cover.garage', 'name': 'Garage', 'open_to': 70},
-    };
-    for (final (state, at, asked) in [
-      ('closed', 0, true),
-      ('open', 40, true),
-      ('closing', 90, true),
-      ('open', 70, false),
-      ('open', 100, false),
-    ]) {
-      final fake = await _mount(t, {
-        ..._light('on', 'off'),
-        ..._garage(state, at),
-      }, card);
+  testWidgets(
+    'open_to: the button stops there and never lowers, the page opens all',
+    (t) async {
+      final card = {
+        ..._garagePanel,
+        'garage': {'entity': 'cover.garage', 'name': 'Garage', 'open_to': 70},
+      };
+      for (final (state, at, asked) in [
+        ('closed', 0, true),
+        ('open', 40, true),
+        ('closing', 90, true),
+        ('open', 70, false),
+        ('open', 100, false),
+      ]) {
+        final fake = await _mount(t, {
+          ..._light('on', 'off'),
+          ..._garage(state, at),
+        }, card);
+        await t.tap(_key('open_cover'));
+        await t.pump(const Duration(seconds: 1));
+        expect(
+          [for (final c in fake.calls) c.split(' ').first],
+          [if (asked) 'cover.set_cover_position'],
+          reason: '$state $at',
+        );
+        if (asked) expect(fake.calls.single, contains('"position":70'));
+      }
+
+      final fake = await _mount(t, _garage('open', 70), {
+        ..._card,
+        'garage': card['garage'],
+      });
       await t.tap(_key('open_cover'));
       await t.pump(const Duration(seconds: 1));
-      expect(
-        [for (final c in fake.calls) c.split(' ').first],
-        [if (asked) 'cover.set_cover_position'],
-        reason: '$state $at',
-      );
-      if (asked) expect(fake.calls.single, contains('"position":70'));
-    }
-  });
+      expect(fake.calls, isEmpty);
+      await t.tap(_key('garage'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(Strings.en.coverOpen));
+      await t.pump(const Duration(seconds: 1));
+      expect(_calls(fake), [('cover.open_cover', 'cover.garage')]);
+    },
+  );
 
   testWidgets(
     'light by hand stops the sensor first, automatic asks its script',

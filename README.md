@@ -288,10 +288,12 @@ be left out.
 ```yaml
 type: custom:nspanel-entrance-card
 battery: sensor.car_battery       # in the top right corner
+picture: small                    # optional: a lower picture, taller buttons
 garage:
   entity: cover.garage            # a tap on the picture opens its page
   name: Garage
   car: binary_sensor.car_at_home  # the car is in the picture while this is on
+  open_to: 70                     # optional: how far "open" goes; its page still opens all the way
   buttons:                        # up to three more, on that page
     - { entity: button.garage_half, name: Half, icon: mdi:arrow-collapse-vertical }
 gate:
@@ -320,8 +322,6 @@ gate are three large buttons, and the picture is smaller to make room for them.
 
 ```yaml
 big: true
-garage:
-  open_to: 70                     # how far the large button opens; its page still opens all the way
 both: { entity: script.drive_out, name: Open both }   # your script; it decides what is safe
 light_mode:                       # in place of `lights`: Automatic, On, Off
   entity: light.garage

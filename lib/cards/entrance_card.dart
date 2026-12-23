@@ -65,6 +65,7 @@ class EntranceCard extends StatelessWidget {
     ];
     final both = _part(config, 'both');
     final big = config.boolOr('big', false);
+    final small = big || config.str('picture') == 'small';
     final List<(int, List<(int, Widget)>)> rows = big
         ? [
             (
@@ -92,7 +93,7 @@ class EntranceCard extends StatelessWidget {
           ]
         : [
             (
-              72,
+              small ? 96 : 72,
               [
                 if (garage != null)
                   (1, _GarageButtons(config: garage, env: env)),
@@ -100,20 +101,20 @@ class EntranceCard extends StatelessWidget {
                   (1, _row([for (final b in gateButtons) gateButton(b)])),
               ],
             ),
-            (98, lightRow),
-            (76, lastRow),
+            (small ? 128 : 98, lightRow),
+            (small ? 104 : 76, lastRow),
           ];
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          flex: big ? 104 : 186,
+          flex: small ? 104 : 186,
           child: _Picture(
             config: config,
             env: env,
             garage: garage,
             gate: gate,
-            small: big,
+            small: small,
             // over the margin of the page, to the edges of the screen
             bleed: alone ? Ns.gap : 0,
           ),
@@ -669,6 +670,7 @@ class _DoorButton extends StatelessWidget {
     required this.env,
     this.showLabel = true,
     this.big = false,
+    this.all = false,
   }) : service = 'open_cover',
        moving = 'opening';
   const _DoorButton.stop({
@@ -677,6 +679,7 @@ class _DoorButton extends StatelessWidget {
     this.showLabel = true,
   }) : service = 'stop_cover',
        moving = null,
+       all = false,
        big = false;
   const _DoorButton.close({
     required this.config,
@@ -684,6 +687,7 @@ class _DoorButton extends StatelessWidget {
     this.showLabel = true,
   }) : service = 'close_cover',
        moving = 'closing',
+       all = false,
        big = false;
   final String service;
   final String? moving;
@@ -694,11 +698,13 @@ class _DoorButton extends StatelessWidget {
   /// Large, and named after the door.
   final bool big;
 
+  /// All the way, whatever `open_to` says.
+  final bool all;
+
   @override
   Widget build(BuildContext context) {
     final tr = L.of(context), id = config.str('entity') ?? '';
-    // only the large button stops short; the garage's page opens all the way
-    final to = big && config['open_to'] is num
+    final to = service == 'open_cover' && !all && config['open_to'] is num
         ? config.numOr('open_to', 100).round()
         : null;
     // asked for its height, a door that is open further would come down
@@ -761,7 +767,12 @@ class _GarageButtons extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: _DoorButton.open(config: config, env: env, showLabel: page),
+          child: _DoorButton.open(
+            config: config,
+            env: env,
+            showLabel: page,
+            all: page,
+          ),
         ),
         gap,
         Expanded(

@@ -508,6 +508,7 @@ final _shots = <String, _Shot>{
   'entrance-tall': _s(_entrance(shut: false), size: _tall),
   'drive-out': _s(_driveOut(auto: true)),
   'drive-out-by-hand': _s(_driveOut(auto: false)),
+  'entrance-small': _s({..._entrance(shut: false), 'picture': 'small'}),
   'garage': _s(_entrance(shut: false), tap: ['Garage Opening 45%']),
   'mushroom': _s({
     'type': 'custom:layout-card',
