@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../ha/states.dart';
-import 'display_controller.dart';
 
-/// Someone is at the door: rings when [entity] goes from off to on, wakes the
-/// panel, and stays [ringing] for [show] or until it is dismissed.
+/// Someone is at the door: [ringing] from the moment [entity] goes from off to
+/// on, for [show] or until it is dismissed. It leaves the screen itself alone:
+/// waking a dark panel is up to Home Assistant.
 ///
 /// Only a real off to on counts. The first state after a start or a
 /// reconnect, and a sensor coming back from `unavailable`, are not a visitor.
@@ -15,18 +15,14 @@ class Doorbell {
     required HaStates states,
     required String entity,
     required this.show,
-    required this.display,
-    this.bringToFront,
+    this.onRing,
   }) : _source = states.listen(entity) {
     _last = _source.value?.state;
     _source.addListener(_changed);
   }
 
   final Duration show;
-  final DisplayController display;
-
-  /// Another app has the screen: the panel cannot wake itself from there.
-  final VoidCallback? bringToFront;
+  final VoidCallback? onRing;
 
   final ringing = ValueNotifier<bool>(false);
 
@@ -43,28 +39,22 @@ class Doorbell {
 
   void _ring() {
     debugPrint('doorbell: ringing');
-    if (!display.foreground) bringToFront?.call();
-    display.hold('doorbell');
+    onRing?.call();
     ringing.value = true;
     _close?.cancel();
-    _close = Timer(show, () => _end(touched: false));
+    _close = Timer(show, dismiss);
   }
 
-  /// A tap on the picture.
-  void dismiss() => _end(touched: true);
-
-  void _end({required bool touched}) {
+  void dismiss() {
     _close?.cancel();
     if (!ringing.value) return;
-    debugPrint('doorbell: closed (${touched ? 'tap' : 'time'})');
-    display.release(touched: touched);
+    debugPrint('doorbell: closed');
     ringing.value = false;
   }
 
   void dispose() {
     _close?.cancel();
     _source.removeListener(_changed);
-    if (ringing.value) display.release(touched: true);
     ringing.dispose();
   }
 }

@@ -2,59 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nspanel_app/cards/camera_card.dart';
 import 'package:nspanel_app/cards/env.dart';
-import 'package:nspanel_app/config/screensaver.dart';
 import 'package:nspanel_app/config/settings.dart';
 import 'package:nspanel_app/ha/connection.dart';
 import 'package:nspanel_app/ha/states.dart';
 import 'package:nspanel_app/ui/doorbell_overlay.dart';
-import 'package:nspanel_app/util/display_controller.dart';
 import 'package:nspanel_app/util/doorbell.dart';
 
-import 'display_controller_test.dart' show Driver;
-
 const _bell = 'binary_sensor.door';
-const _dark = ScreensaverConfig(
-  afterSeconds: 15,
-  sleep: true,
-  sleepAfterSeconds: 0,
-);
 
 void main() {
   late HaStates states;
-  late Driver driver;
-  late DisplayController display;
   late Doorbell bell;
-  var fronted = 0;
+  var rings = 0;
 
   void state(String s) => states.update(
     _bell,
     HaState(entityId: _bell, state: s, attributes: const {}),
   );
-  void screen(bool on, {String kind = 'screen', bool foreground = true}) =>
-      display.platform(
-        kind: kind,
-        screenOn: on,
-        inForeground: foreground,
-        pointerCount: 0,
-      );
 
   setUp(() {
-    fronted = 0;
+    rings = 0;
     states = HaStates();
-    driver = Driver();
-    display = DisplayController(driver)..configure(_dark, active: true);
     bell = Doorbell(
       states: states,
       entity: _bell,
       show: const Duration(seconds: 30),
-      display: display,
-      bringToFront: () => fronted++,
+      onRing: () => rings++,
     );
   });
-  void done() {
-    bell.dispose();
-    display.dispose();
-  }
 
   testWidgets('only off to on is a visitor', (t) async {
     state('on');
@@ -65,23 +40,8 @@ void main() {
     state('off');
     state('on');
     expect(bell.ringing.value, isTrue);
-    done();
-  });
-
-  testWidgets('an awake panel stays lit for the ring, then idles normally', (
-    t,
-  ) async {
-    state('off');
-    state('on');
-    await t.pump(const Duration(seconds: 29));
-    expect(display.saving, isFalse, reason: 'idle is 15 s, the ring 30');
-    expect(bell.ringing.value, isTrue);
-    await t.pump(const Duration(seconds: 1));
-    expect(bell.ringing.value, isFalse);
-    expect(display.saving, isFalse, reason: 'someone may be standing there');
-    await t.pump(const Duration(seconds: 15));
-    expect(display.saving, isTrue);
-    done();
+    expect(rings, 1);
+    bell.dispose();
   });
 
   testWidgets('pressed again while showing, the time starts over', (t) async {
@@ -94,71 +54,7 @@ void main() {
     expect(bell.ringing.value, isTrue);
     await t.pump(const Duration(seconds: 10));
     expect(bell.ringing.value, isFalse);
-    done();
-  });
-
-  testWidgets('a dark panel wakes, and goes dark again untouched', (t) async {
-    screen(false);
-    state('off');
-    state('on');
-    await t.pump();
-    expect(driver.ons, 1);
-    screen(true);
-    expect(display.saving, isFalse);
-    await t.pump(const Duration(seconds: 30));
-    await t.pump(const Duration(milliseconds: 1));
-    expect(display.saving, isTrue);
-    expect(driver.offs, 1);
-    done();
-  });
-
-  testWidgets('turned off by something else, no screensaver: off again', (
-    t,
-  ) async {
-    display.configure(null, active: true);
-    screen(false);
-    state('off');
-    state('on');
-    await t.pump();
-    screen(true);
-    await t.pump(const Duration(seconds: 30));
-    await t.pump();
-    expect(driver.offs, 1);
-    done();
-  });
-
-  testWidgets('a dark panel someone touched stays on for the idle time', (
-    t,
-  ) async {
-    screen(false);
-    state('off');
-    state('on');
-    await t.pump();
-    screen(true);
-    screen(true, kind: 'touch');
-    bell.dismiss();
-    expect(bell.ringing.value, isFalse);
-    await t.pump(const Duration(seconds: 14));
-    expect(display.saving, isFalse);
-    await t.pump(const Duration(seconds: 1));
-    expect(display.saving, isTrue);
-    done();
-  });
-
-  testWidgets('behind another app it comes to the front, then wakes', (
-    t,
-  ) async {
-    screen(false, foreground: false);
-    state('off');
-    state('on');
-    await t.pump();
-    expect(fronted, 1);
-    expect(driver.ons, 0);
-    screen(false, kind: 'lifecycle');
-    await t.pump();
-    expect(driver.ons, 1);
-    expect(display.saving, isFalse);
-    done();
+    bell.dispose();
   });
 
   testWidgets('the camera is there only while ringing; a tap closes it', (
@@ -210,7 +106,7 @@ void main() {
     await t.pump();
     expect(find.byType(CameraCard), findsNothing);
     await t.pumpWidget(const SizedBox());
-    done();
+    bell.dispose();
   });
 
   test('the doorbell block in setup.json: read, kept, and removed', () {

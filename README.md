@@ -498,9 +498,9 @@ screensaver, from your desk without re-entering the token. The full set of keys 
 { "doorbell": { "entity": "binary_sensor.front_door_visitor", "camera": "camera.front_door", "seconds": 30 } }
 ```
 
-When `entity` goes from `off` to `on`, the panel wakes and `camera` fills the screen, over
-whatever is showing. It closes after `seconds` (30 by default) or on a tap. A panel that was
-dark, and that nobody touched, goes dark again. It comes over the panel's own connection to
+When `entity` goes from `off` to `on`, `camera` fills the screen, over whatever is
+showing. It closes after `seconds` (30 by default) or on a tap. It does not turn a dark screen
+on; let a Home Assistant automation do that if you want it. It comes over the panel's own connection to
 Home Assistant: no MQTT, automation or dashboard card is needed. `"doorbell": null` removes it.
 
 ### Touch feedback

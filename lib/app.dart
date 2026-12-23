@@ -381,8 +381,10 @@ class _DashboardState extends State<Dashboard> {
       states: _states,
       entity: s.doorbellEntity,
       show: Duration(seconds: s.doorbellSeconds),
-      display: widget.display.controller,
-      bringToFront: Device.bringToFront,
+      // another app may have the screen
+      onRing: () {
+        if (!widget.display.controller.foreground) Device.bringToFront();
+      },
     );
     _doorbell = bell;
     // asked for now, so its name is there when the bell rings
