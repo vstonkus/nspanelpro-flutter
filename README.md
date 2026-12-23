@@ -13,6 +13,8 @@ PX30 that is most of the cost. This draws straight to the GPU instead.
 **New here?** [TUTORIAL.md](TUTORIAL.md) walks from an empty Home Assistant to a working
 panel, and has the short recipe for adding the second, third and fourth one.
 
+**What does it look like?** [Screenshots](docs/screenshots/README.md) of every component.
+
 ## One config, two renderers
 
 The app **reads your Lovelace dashboard from Home Assistant** over the websocket and renders
