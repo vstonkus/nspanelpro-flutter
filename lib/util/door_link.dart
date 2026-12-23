@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../ha/connection.dart';
+import 'device.dart';
 
 enum LinkState { connecting, live, ended }
 
@@ -119,6 +120,11 @@ class _HaDoorLink implements DoorLink {
     if (_closed) return;
 
     final pc = _pc = await createPeerConnection({'iceServers': <Object>[]});
+    // it would record as soon as the talk line is connected
+    if (_intercom && !await Device.webrtcRecorder(false)) {
+      // nothing is sent before talk() either way
+      debugPrint('$_what: the recorder runs before the intercom button');
+    }
     if (_closed) return;
     pc.onConnectionState = (s) {
       switch (s) {
@@ -251,6 +257,7 @@ class _HaDoorLink implements DoorLink {
     await _connected.future;
     await _step(() async {
       if (!current()) return;
+      await Device.webrtcRecorder(true);
       await _sender!.replaceTrack(_mic!.getAudioTracks().first);
       if (!current()) return;
       _talking = true;
@@ -283,6 +290,7 @@ class _HaDoorLink implements DoorLink {
       t.enabled = false;
     }
     await _quietly(() async => _sender?.replaceTrack(null));
+    await Device.webrtcRecorder(false);
     for (final t in mic.getTracks()) {
       await _quietly(t.stop);
     }

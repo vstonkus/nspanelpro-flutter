@@ -121,7 +121,10 @@ sounds, TTS through HA, self-update from GitHub Releases, start on boot.
   mic after the grant; on a panel nobody taps, grant it with `adb shell pm grant`.
 - **The doorbell offers its talk line with the picture, on purpose** (`lib/util/door_link.dart`):
   added later, go2rtc reconnects to the camera, 3 to 4 seconds with a frozen picture. A ring still
-  opens no microphone and plays nothing from outside: both start on the intercom button. Each
+  opens no microphone and plays nothing from outside: both start on the intercom button. WebRTC
+  would record from the connect on, so `WebRtcRecorder.kt` keeps its recorder off until then, by
+  reflection into flutter_webrtc: after an upgrade of that plugin, check on a panel that a ring logs
+  no `StartRecording` (and keep the `compileOnly` version in `build.gradle.kts` in step). Each
   direction has its own audio line; on one shared line go2rtc answers with one codec only and the
   panel hears nothing. Never test with a real doorbell sensor or script: they open doors.
 - Sounds are synthesised by `tool/sounds.py`, which also writes `lib/audio/sounds.dart`;

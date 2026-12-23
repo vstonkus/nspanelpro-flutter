@@ -90,5 +90,7 @@ flutter {
 dependencies {
     // voice: runs the microWakeWord model (LiteRT is TensorFlow Lite's new name)
     implementation("com.google.ai.edge.litert:litert:1.4.1")
+    // WebRtcRecorder.kt; the library itself comes with flutter_webrtc
+    compileOnly("io.github.webrtc-sdk:android:150.7871.10")
     testImplementation("junit:junit:4.13.2")
 }

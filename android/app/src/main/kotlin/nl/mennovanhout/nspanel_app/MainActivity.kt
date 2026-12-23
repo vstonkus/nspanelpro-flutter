@@ -337,6 +337,7 @@ class MainActivity : FlutterActivity() {
                     intent?.removeExtra("setup")
                     result.success(wants)
                 }
+                "webrtcRecorder" -> result.success(WebRtcRecorder.set(call.arguments as Boolean))
                 "androidId" -> result.success(
                     Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID))
                 "wifiRssi" -> {

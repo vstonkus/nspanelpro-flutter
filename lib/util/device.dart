@@ -10,6 +10,16 @@ class Device {
   static const _light = EventChannel('nl.mennovanhout.nspanel/light');
   static Stream<double>? _lightStream;
 
+  /// Starts or stops WebRTC's recording from the microphone, for all its
+  /// connections; false when that could not be done.
+  static Future<bool> webrtcRecorder(bool on) async {
+    try {
+      return await _m.invokeMethod<bool>('webrtcRecorder', on) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// ANDROID_ID: stable across reinstalls with the same signing key, which is
   /// what makes it a usable MQTT device id.
   static Future<String> androidId() async {
