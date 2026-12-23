@@ -180,6 +180,16 @@ class Strings {
   String get coverPresetHalf => _t('Half', 'Half', 'Halb', 'Pusiau');
   String get coverPresetShut => _t('Shut', 'Dicht', 'Zu', 'Uždaryta');
 
+  // ---- entrance ------------------------------------------------------------
+
+  String get noConnection =>
+      _t('No connection', 'Geen verbinding', 'Keine Verbindung', 'Nėra ryšio');
+  String get allClosed =>
+      _t('All closed', 'Alles dicht', 'Alles geschlossen', 'Viskas uždaryta');
+  String openCount(int n) => _t('Open: $n', 'Open: $n', 'Offen: $n', 'Atidaryta: $n');
+  String noSignal(int n) =>
+      _t('No signal: $n', 'Geen signaal: $n', 'Kein Signal: $n', 'Nėra ryšio: $n');
+
   String get coverTilt => _t('Tilt', 'Kantelen', 'Neigung', 'Pakreipti');
   String get coverPosition => _t('Position', 'Positie', 'Position', 'Padėtis');
 

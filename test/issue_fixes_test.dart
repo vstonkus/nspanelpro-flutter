@@ -404,6 +404,29 @@ void main() {
           {'entity': 'climate.c'},
         ],
       },
+      'entrance': {
+        'type': 'custom:nspanel-entrance-card',
+        'battery': 'sensor.t',
+        'garage': {'entity': 'cover.c', 'name': 'Garažas'},
+        'gate': {
+          'entity': 'sensor.t',
+          'name': 'Vartai',
+          'buttons': [
+            {'entity': 'script.s', 'name': 'Vartai'},
+            {'entity': 'script.s', 'name': 'Pėstieji'},
+          ],
+        },
+        'lights': [
+          for (final name in ['Tamburas', 'Koridorius', 'Grindjuostės', 'Kiemas'])
+            {'entity': 'light.l', 'name': name},
+        ],
+        'mode': {'entity': 'switch.sw', 'name': 'Atviros durys'},
+        'leave': {'entity': 'script.s', 'name': 'Išvykstu'},
+        'openings': [
+          for (var i = 0; i < 6; i++)
+            {'entity': 'binary_sensor.door', 'name': 'Vaiko 2 kambario durys'},
+        ],
+      },
       'calendar': {
         'type': 'custom:nspanel-calendar-card',
         'height': 120,

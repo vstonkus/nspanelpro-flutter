@@ -1,0 +1,932 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+
+import '../config/dashboard.dart';
+import '../ha/states.dart';
+import '../l10n/strings.dart';
+import '../ui/sheet.dart';
+import '../ui/theme.dart';
+import '../util/icons.dart';
+import 'entrance_scene.dart';
+import 'env.dart';
+import 'room_card.dart';
+
+/// `custom:nspanel-entrance-card`: the way in and out on one screen. A picture
+/// of the garage and the gate as they stand, their buttons, a row of lights,
+/// a mode, a "leaving" script, and whether the windows and doors are shut.
+class EntranceCard extends StatelessWidget {
+  const EntranceCard({super.key, required this.config, required this.env});
+  final CardConfig config;
+  final PanelEnv env;
+
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final garage = _part(config, 'garage'), gate = _part(config, 'gate');
+    final mode = _part(config, 'mode'), leave = _part(config, 'leave');
+    final lights = config.maps('lights').take(4).toList();
+    final openings = config.maps('openings').take(6).toList();
+    final alone = config['height'] is! num;
+    final buttons = [
+      if (garage != null)
+        Expanded(
+          child: _GarageButtons(config: garage, env: env),
+        ),
+      if (gate != null)
+        Expanded(
+          child: _row([
+            for (final b in gate.maps('buttons').take(3))
+              _GateButton(config: b, env: env, left: _slidesLeft(gate)),
+          ]),
+        ),
+    ];
+    final last = [
+      if (mode != null) (1, _ModeTile(config: mode, env: env)),
+      if (leave != null) (1, _LeaveTile(config: leave, env: env)),
+      if (openings.isNotEmpty) (2, _Openings(items: openings, env: env)),
+    ];
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 186,
+          child: _Picture(
+            config: config,
+            env: env,
+            garage: garage,
+            gate: gate,
+            // over the margin of the page, to the edges of the screen
+            bleed: alone ? Ns.gap : 0,
+          ),
+        ),
+        if (buttons.isNotEmpty) ...[
+          const SizedBox(height: _gap),
+          Expanded(
+            flex: 72,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _spaced(buttons),
+            ),
+          ),
+        ],
+        if (lights.isNotEmpty) ...[
+          const SizedBox(height: _gap),
+          Expanded(
+            flex: 98,
+            child: _row([
+              for (final l in lights)
+                RoomLight(
+                  key: ValueKey(l['entity']),
+                  config: l,
+                  env: env,
+                  dims: l.boolOr('dim', true),
+                  narrow: lights.length > 3,
+                ),
+            ]),
+          ),
+        ],
+        if (last.isNotEmpty) ...[
+          const SizedBox(height: _gap),
+          Expanded(
+            flex: 76,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _spaced([
+                for (final (flex, tile) in last)
+                  Expanded(flex: flex, child: tile),
+              ]),
+            ),
+          ),
+        ],
+      ],
+    );
+    // measured for one screen, as the room card
+    final scale = MediaQuery.textScalerOf(context).scale(100) / 100;
+    return MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(scale.clamp(.8, 1.15))),
+      child: LayoutBuilder(
+        builder: (_, box) => SizedBox(
+          height: !alone || !box.maxHeight.isFinite
+              ? config.numOr('height', 456)
+              : box.maxHeight,
+          child: body,
+        ),
+      ),
+    );
+  }
+
+  static List<Widget> _spaced(List<Widget> tiles) => [
+    for (final (i, t) in tiles.indexed) ...[
+      if (i > 0) const SizedBox(width: _gap),
+      t,
+    ],
+  ];
+
+  static Widget _row(List<Widget> tiles) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: _spaced([for (final t in tiles) Expanded(child: t)]),
+  );
+}
+
+CardConfig? _part(CardConfig c, String key) {
+  final v = c[key];
+  return v is Map ? v.cast<String, dynamic>() : null;
+}
+
+bool _slidesLeft(CardConfig gate) => gate.str('slides') != 'right';
+
+// ---- what stands how -------------------------------------------------------
+
+typedef _Stand = ({double? open, String text, bool calm});
+
+_Stand _garageStand(HaState? s, Strings tr) {
+  if (s == null || s.isBroken) {
+    return (open: null, text: tr.noConnection, calm: false);
+  }
+  final shut = s.state == 'closed';
+  final at = s.numAttr('current_position') ?? (shut ? 0 : 100);
+  final open = (at / 100).clamp(0.0, 1.0);
+  final word = tr.state(s.state);
+  return (
+    open: open,
+    text: shut || open >= 1 && s.state == 'open'
+        ? word
+        : '$word ${(open * 100).round()}%',
+    calm: shut,
+  );
+}
+
+/// The gate has a sensor with words of its own; `closed` and `open` say which
+/// is which. A word nobody listed is drawn ajar: not shut, for sure.
+_Stand _gateStand(CardConfig gate, HaState? s, Strings tr) {
+  if (s == null || s.isBroken) {
+    return (open: null, text: tr.noConnection, calm: false);
+  }
+  bool among(String key, String usual) =>
+      (gate[key] == null
+              ? [usual]
+              : gate[key] is List
+              ? gate.listOr(key)
+              : [gate[key]])
+          .any((w) => '$w'.toLowerCase() == s.state.toLowerCase());
+  final shut = among('closed', 'closed');
+  return (
+    open: shut
+        ? 0
+        : among('open', 'open')
+        ? 1
+        : .35,
+    text: tr.state(s.state),
+    calm: shut,
+  );
+}
+
+// ---- the picture -----------------------------------------------------------
+
+class _Picture extends StatelessWidget {
+  const _Picture({
+    required this.config,
+    required this.env,
+    required this.garage,
+    required this.gate,
+    required this.bleed,
+  });
+  final CardConfig config;
+  final PanelEnv env;
+  final CardConfig? garage, gate;
+  final double bleed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = L.of(context);
+    final garageId = garage?.str('entity') ?? '';
+    final gateId = gate?.str('entity') ?? '';
+    final carId = garage?.str('car') ?? '';
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: -bleed,
+          right: -bleed,
+          top: -bleed,
+          bottom: 0,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(bleed > 0 ? 0 : Ns.radius),
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF0B1226), Color(0xFF263456)],
+                ),
+              ),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([
+                  for (final id in [garageId, gateId, carId])
+                    env.states.listen(id),
+                ]),
+                builder: (_, _) {
+                  final a = _garageStand(env.states.get(garageId), tr);
+                  final b = _gateStand(
+                    gate ?? const {},
+                    env.states.get(gateId),
+                    tr,
+                  );
+                  return Column(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: FittedBox(
+                            fit: BoxFit.fitWidth,
+                            alignment: Alignment.bottomCenter,
+                            child: EntranceScene(
+                              garage: a.open,
+                              gate: b.open,
+                              gateLeft: _slidesLeft(gate ?? const {}),
+                              car: env.states.get(carId)?.isOn ?? false,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Container(
+                        height: 32,
+                        color: const Color(0xFF141A22),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: garage == null
+                                  ? const SizedBox()
+                                  : _label(
+                                      garage!.titleOr(
+                                        friendlyName(
+                                          env.states.get(garageId),
+                                          garageId,
+                                        ),
+                                      ),
+                                      a,
+                                    ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: gate == null
+                                  ? const SizedBox()
+                                  : _label(
+                                      gate!.titleOr(
+                                        friendlyName(
+                                          env.states.get(gateId),
+                                          gateId,
+                                        ),
+                                      ),
+                                      b,
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+        if (garage != null)
+          Positioned.fill(
+            top: 38,
+            child: FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: .5,
+              child: GestureDetector(
+                key: const ValueKey('garage'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _openGarage(context, garage!, env),
+                onLongPress: () => _openGarage(context, garage!, env),
+              ),
+            ),
+          ),
+        SizedBox(
+          height: 34,
+          child: RoomHeader(
+            config: config,
+            env: env,
+            trailing: config.str('battery') == null
+                ? null
+                : _Battery(entity: config.str('battery')!, env: env),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static Widget _label(String name, _Stand s) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text.rich(
+      TextSpan(
+        text: '$name ',
+        children: [
+          TextSpan(
+            text: s.text,
+            style: TextStyle(
+              color: s.open == null
+                  ? Ns.danger
+                  : s.calm
+                  ? Ns.mint
+                  : entranceWarn,
+            ),
+          ),
+        ],
+      ),
+      maxLines: 1,
+      style: const TextStyle(
+        color: Ns.text,
+        fontSize: 16.5,
+        fontWeight: FontWeight.w700,
+        fontFeatures: Ns.tabular,
+      ),
+    ),
+  );
+}
+
+/// The car's battery.
+class _Battery extends StatelessWidget {
+  const _Battery({required this.entity, required this.env});
+  final String entity;
+  final PanelEnv env;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<HaState?>(
+    valueListenable: env.states.listen(entity),
+    builder: (_, s, _) {
+      final v = s?.numeric?.toDouble().clamp(0.0, 100.0);
+      final color = v == null
+          ? Ns.muted
+          : v < 15
+          ? Ns.danger
+          : v < 30
+          ? entranceWarn
+          : Ns.mint;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(width: 12),
+          Icon(MdiIcons.carElectric, size: 25, color: color),
+          const SizedBox(width: 7),
+          Container(
+            width: 44,
+            height: 17,
+            padding: const EdgeInsets.all(2),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: const Color(0xFF5B6472), width: 2),
+            ),
+            child: FractionallySizedBox(
+              widthFactor: (v ?? 0) / 100,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            v == null ? '—' : '${v.round()}%',
+            style: const TextStyle(
+              color: Ns.text,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              fontFeatures: Ns.tabular,
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+// ---- buttons ---------------------------------------------------------------
+
+/// A button that sends one command. What became of it stands in the button for
+/// a moment.
+class _Press extends StatefulWidget {
+  const _Press({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.run,
+    this.showLabel = true,
+    this.enabled = true,
+    this.selected = false,
+    this.sayDone = true,
+    this.color = Ns.surface2,
+    this.iconColor,
+    this.note,
+    this.iconSize = 28,
+  });
+  final IconData icon;
+  final String label;
+
+  /// Whether Home Assistant took it.
+  final Future<bool> Function() run;
+  final bool showLabel, enabled, selected, sayDone;
+  final Color color;
+  final Color? iconColor;
+  final String? note;
+  final double iconSize;
+
+  @override
+  State<_Press> createState() => _PressState();
+}
+
+class _PressState extends State<_Press> {
+  String? _says;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _say(String text) {
+    if (!mounted) return;
+    _timer?.cancel();
+    setState(() => _says = text);
+    _timer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _says = null);
+    });
+  }
+
+  Future<void> _run() async {
+    HapticFeedback.mediumImpact();
+    final tr = L.of(context);
+    final ok = await widget.run();
+    if (!ok) {
+      _say(tr.scriptFailed);
+    } else if (widget.sayDone) {
+      _say(tr.scriptDone);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = widget.selected ? Ns.ground : Ns.text;
+    final says = _says, word = says ?? (widget.showLabel ? widget.label : null);
+    return Semantics(
+      button: true,
+      enabled: widget.enabled,
+      label: widget.label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.enabled ? _run : null,
+        child: Opacity(
+          opacity: widget.enabled ? 1 : .45,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+            decoration: BoxDecoration(
+              color: widget.selected ? entranceWarn : widget.color,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      widget.icon,
+                      size: widget.iconSize,
+                      color: widget.selected ? fg : widget.iconColor ?? fg,
+                    ),
+                    if (word != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        word,
+                        style: TextStyle(
+                          color: fg,
+                          fontSize: 15.5,
+                          height: 1.15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                    if (widget.note != null && says == null)
+                      Text(
+                        widget.note!,
+                        style: TextStyle(
+                          color: widget.selected ? fg : Ns.muted,
+                          fontSize: 13.5,
+                          height: 1.15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Starts what an entity is for: a script runs, a button is pressed, anything
+/// else goes on or off.
+Future<bool> _start(PanelEnv env, String entity) {
+  final dot = entity.indexOf('.');
+  if (dot < 1) return Future.value(false);
+  return switch (entity.substring(0, dot)) {
+    // by its own name, so the answer comes once it has run
+    'script' => env.conn.callService('script', entity.substring(dot + 1)),
+    final d && ('button' || 'input_button') => env.conn.callService(
+      d,
+      'press',
+      {'entity_id': entity},
+    ),
+    _ => env.conn.callService('homeassistant', 'toggle', {'entity_id': entity}),
+  };
+}
+
+class _GarageButtons extends StatelessWidget {
+  const _GarageButtons({
+    required this.config,
+    required this.env,
+    this.page = false,
+  });
+  final CardConfig config;
+  final PanelEnv env;
+
+  /// On the garage's own page: under each other, with words.
+  final bool page;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = L.of(context), id = config.str('entity') ?? '';
+    return ValueListenableBuilder<HaState?>(
+      valueListenable: env.states.listen(id),
+      builder: (_, s, _) {
+        final there = s != null && !s.isBroken;
+        Widget button(
+          IconData icon,
+          String label,
+          String service, {
+          bool selected = false,
+        }) => Expanded(
+          child: _Press(
+            key: ValueKey(service),
+            icon: icon,
+            label: label,
+            showLabel: page,
+            enabled: there,
+            selected: selected,
+            sayDone: false,
+            iconSize: page ? 32 : 30,
+            run: () =>
+                env.conn.callService('cover', service, {'entity_id': id}),
+          ),
+        );
+        final all = [
+          button(
+            MdiIcons.arrowUp,
+            tr.coverOpen,
+            'open_cover',
+            selected: s?.state == 'opening',
+          ),
+          SizedBox.square(dimension: page ? 9 : 7),
+          button(MdiIcons.stop, tr.coverStop, 'stop_cover'),
+          SizedBox.square(dimension: page ? 9 : 7),
+          button(
+            MdiIcons.arrowDown,
+            tr.coverClose,
+            'close_cover',
+            selected: s?.state == 'closing',
+          ),
+        ];
+        return page
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: all,
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: all,
+              );
+      },
+    );
+  }
+}
+
+/// Any entity that is started, dimmed while Home Assistant cannot.
+class _Starter extends StatelessWidget {
+  const _Starter({
+    required this.config,
+    required this.env,
+    required this.icon,
+    this.color = Ns.surface2,
+    this.iconColor,
+  });
+  final CardConfig config;
+  final PanelEnv env;
+  final IconData icon;
+  final Color color;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = config.str('entity') ?? '';
+    final momentary = const {
+      'script',
+      'button',
+      'input_button',
+      'scene',
+    }.contains(id.split('.').first);
+    return ValueListenableBuilder<HaState?>(
+      valueListenable: env.states.listen(id),
+      builder: (_, s, _) => _Press(
+        icon: mdi(config.str('icon'), icon),
+        label: config.titleOr(friendlyName(s, id)),
+        // a button never pressed is `unknown`, and works
+        enabled: s != null && s.state != 'unavailable',
+        selected: !momentary && s?.state == 'on',
+        sayDone: momentary,
+        color: color,
+        iconColor: iconColor,
+        run: () => _start(env, id),
+      ),
+    );
+  }
+}
+
+class _GateButton extends StatelessWidget {
+  const _GateButton({
+    required this.config,
+    required this.env,
+    required this.left,
+  });
+  final CardConfig config;
+  final PanelEnv env;
+  final bool left;
+
+  @override
+  Widget build(BuildContext context) => _Starter(
+    config: config,
+    env: env,
+    icon: left ? MdiIcons.gateArrowLeft : MdiIcons.gateArrowRight,
+  );
+}
+
+class _LeaveTile extends StatelessWidget {
+  const _LeaveTile({required this.config, required this.env});
+  final CardConfig config;
+  final PanelEnv env;
+
+  @override
+  Widget build(BuildContext context) => _Starter(
+    config: config,
+    env: env,
+    icon: MdiIcons.exitRun,
+    color: Ns.surface,
+    iconColor: Ns.sky,
+  );
+}
+
+/// On is loud: a mode that lets people in is not to be overlooked.
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({required this.config, required this.env});
+  final CardConfig config;
+  final PanelEnv env;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = L.of(context), id = config.str('entity') ?? '';
+    return ValueListenableBuilder<HaState?>(
+      valueListenable: env.states.listen(id),
+      builder: (_, s, _) {
+        final there = s != null && !s.isBroken, on = there && s.isOn;
+        return _Press(
+          icon: on
+              ? mdi(config.str('icon'), MdiIcons.doorOpen)
+              : mdi(config.str('icon_off'), MdiIcons.doorClosedLock),
+          label: config.titleOr(friendlyName(s, id)),
+          note: !there
+              ? tr.noConnection
+              : on
+              ? tr.on.toUpperCase()
+              : tr.off,
+          enabled: there,
+          selected: on,
+          sayDone: false,
+          color: Ns.surface,
+          iconColor: Ns.muted,
+          iconSize: 26,
+          // by name, not toggle: what is asked is what the finger saw
+          run: () => env.conn.callService(
+            'homeassistant',
+            on ? 'turn_off' : 'turn_on',
+            {'entity_id': id},
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ---- windows and doors -----------------------------------------------------
+
+class _Openings extends StatelessWidget {
+  const _Openings({required this.items, required this.env});
+  final List<CardConfig> items;
+  final PanelEnv env;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = L.of(context);
+    HaState? of(CardConfig c) => env.states.get(c.str('entity') ?? '');
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        for (final c in items) env.states.listen(c.str('entity') ?? ''),
+      ]),
+      builder: (_, _) {
+        final lost = items.where((c) => of(c)?.isBroken ?? true).length;
+        final open = [
+          for (final c in items)
+            if (of(c) case final s? when s.isOn || s.state == 'open') c,
+        ];
+        final text = switch (open) {
+          [final one] => one.titleOr(
+            friendlyName(of(one), one.str('entity') ?? ''),
+          ),
+          [_, ...] => tr.openCount(open.length),
+          _ when lost > 0 => tr.noSignal(lost),
+          _ => tr.allClosed,
+        };
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: Ns.surface,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final c in items)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: _sign(
+                          c,
+                          open: open.contains(c),
+                          lost: of(c)?.isBroken ?? true,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: open.isNotEmpty ? entranceWarn : Ns.muted,
+                    fontSize: 15,
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _sign(CardConfig c, {required bool open, required bool lost}) {
+    final window = c.str('kind') == 'window';
+    final icon = window
+        ? (open ? MdiIcons.windowOpenVariant : MdiIcons.windowClosedVariant)
+        : (open ? MdiIcons.doorOpen : MdiIcons.doorClosed);
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: open ? entranceWarn : null,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(
+        icon,
+        size: 22,
+        color: open
+            ? Ns.ground
+            : lost
+            ? Ns.muted.withValues(alpha: .5)
+            : Ns.mint,
+      ),
+    );
+  }
+}
+
+// ---- the garage's page -----------------------------------------------------
+
+void _openGarage(BuildContext context, CardConfig garage, PanelEnv env) {
+  HapticFeedback.lightImpact();
+  showControlSheetBuilder(context, (_) => _GaragePage(garage, env));
+}
+
+class _GaragePage extends StatelessWidget {
+  const _GaragePage(this.config, this.env);
+  final CardConfig config;
+  final PanelEnv env;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = L.of(context), id = config.str('entity') ?? '';
+    final car = config.str('car') ?? '';
+    final more = config.maps('buttons').take(3).toList();
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        env.states.listen(id),
+        env.states.listen(car),
+      ]),
+      builder: (_, _) {
+        final s = env.states.get(id), stand = _garageStand(s, tr);
+        return ControlSheet(
+          title: config.titleOr(friendlyName(s, id)),
+          state: stand.text,
+          value: 0,
+          showLevel: false,
+          accent: stand.calm ? Ns.mint : entranceWarn,
+          fromTop: false,
+          step: 1,
+          actions: const [],
+          detail: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: Opacity(
+                          opacity: stand.open == null ? .35 : 1,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: GarageDoor(
+                              open: stand.open ?? 0,
+                              car: env.states.get(car)?.isOn ?? false,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _GarageButtons(
+                          config: config,
+                          env: env,
+                          page: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (more.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 80,
+                    child: EntranceCard._row([
+                      for (final b in more)
+                        _Starter(
+                          config: b,
+                          env: env,
+                          icon: MdiIcons.gestureTapButton,
+                        ),
+                    ]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

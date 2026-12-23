@@ -10,6 +10,7 @@ import 'switch_card.dart';
 import 'climate_card.dart';
 import 'clock_card.dart';
 import 'cover_card.dart';
+import 'entrance_card.dart';
 import 'env.dart';
 import 'grid_layout.dart';
 import 'light_card.dart';
@@ -31,6 +32,7 @@ bool fillsPage(CardConfig c) =>
     c['visibility'] == null &&
     (cardType(c) == 'layout-card' ||
         cardType(c) == 'nspanel-room-card' && c['height'] == null ||
+        cardType(c) == 'nspanel-entrance-card' && c['height'] == null ||
         cardType(c) == 'nspanel-weather-card' &&
             c['style'] == 'pro' &&
             c['height'] == null);
@@ -58,6 +60,8 @@ Widget buildCard(CardConfig c, PanelEnv env) {
       return CoverCard(config: c, env: env);
     case 'nspanel-room-card':
       return RoomCard(config: c, env: env);
+    case 'nspanel-entrance-card':
+      return EntranceCard(config: c, env: env);
     case 'nspanel-climate-card':
       return ClimateCard(config: c, env: env);
     case 'nspanel-media-card':

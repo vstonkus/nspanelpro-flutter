@@ -217,6 +217,45 @@ Map<String, Map<String, dynamic>> _house() {
     st('camera.door', 'idle', {}),
     st('binary_sensor.bell', 'on', {}),
     st('switch.coffee', 'on', {}),
+    st('cover.garage', 'opening', {
+      'current_position': 45,
+      'supported_features': 15,
+    }),
+    st('cover.garage_shut', 'closed', {
+      'current_position': 0,
+      'supported_features': 15,
+    }),
+    st('sensor.gate', 'ajar', {}),
+    st('sensor.gate_shut', 'closed', {}),
+    st('sensor.car_battery', '72', {'unit_of_measurement': '%'}),
+    st('binary_sensor.car_plugged', 'on', {}),
+    st('script.gate', 'off', {}),
+    st('script.gate_walk', 'off', {}),
+    st('script.leaving', 'off', {}),
+    st('button.garage_half', 'unknown', {}),
+    st('button.garage_vent', 'unknown', {}),
+    st('light.garage', 'off', {
+      'supported_color_modes': ['onoff'],
+    }),
+    st('light.porch', 'on', {
+      'brightness': 153,
+      'supported_color_modes': ['brightness'],
+    }),
+    st('light.hall', 'off', {
+      'supported_color_modes': ['brightness'],
+    }),
+    st('light.steps', 'on', {
+      'brightness': 77,
+      'supported_color_modes': ['brightness'],
+    }),
+    st('light.yard', 'on', {
+      'brightness': 255,
+      'supported_color_modes': ['brightness'],
+    }),
+    st('input_boolean.open_house', 'on', {}),
+    st('input_boolean.open_house_off', 'off', {}),
+    for (final id in ['kitchen', 'office', 'bedroom', 'terrace', 'kid_1'])
+      st('binary_sensor.shut_$id', 'off', {}),
     st('switch.pump', 'off', {}),
     st('fan.bath', 'off', {}),
     for (final id in ['morning', 'movie', 'dinner', 'night'])
@@ -314,6 +353,62 @@ Card _l(String id, String name, String icon) => {
   'icon': 'mdi:$icon',
 };
 
+Card _entrance({required bool shut}) => _c('entrance', {
+  'battery': 'sensor.car_battery',
+  'garage': {
+    'entity': shut ? 'cover.garage_shut' : 'cover.garage',
+    'name': 'Garage',
+    'car': 'binary_sensor.car_plugged',
+    'buttons': [
+      {
+        'entity': 'button.garage_half',
+        'name': 'Half',
+        'icon': 'mdi:arrow-collapse-vertical',
+      },
+      {
+        'entity': 'button.garage_vent',
+        'name': 'Vent',
+        'icon': 'mdi:weather-windy',
+      },
+      _l('garage', 'Light', 'ceiling-light'),
+    ],
+  },
+  'gate': {
+    'entity': shut ? 'sensor.gate_shut' : 'sensor.gate',
+    'name': 'Gate',
+    'buttons': [
+      {'entity': 'script.gate', 'name': 'Gate'},
+      {'entity': 'script.gate_walk', 'name': 'Walk', 'icon': 'mdi:walk'},
+    ],
+  },
+  'lights': [
+    _l('porch', 'Porch', 'coat-rack'),
+    _l('hall', 'Hall', 'ceiling-light'),
+    _l('steps', 'Steps', 'led-strip-variant'),
+    _l('yard', 'Yard', 'outdoor-lamp'),
+  ],
+  'mode': {
+    'entity': 'input_boolean.open_house${shut ? '_off' : ''}',
+    'name': 'Open house',
+  },
+  'leave': {'entity': 'script.leaving', 'name': 'Leaving'},
+  'openings': [
+    for (final (id, name) in [
+      (shut ? 'shut_kitchen' : 'window', 'Kitchen window'),
+      ('shut_kitchen', 'Kitchen'),
+      ('shut_office', 'Office'),
+      ('shut_bedroom', 'Bedroom'),
+      ('shut_terrace', 'Terrace'),
+      ('shut_kid_1', 'Kids'),
+    ])
+      {
+        'entity': 'binary_sensor.$id',
+        'name': name,
+        if (name.endsWith('window')) 'kind': 'window',
+      },
+  ],
+});
+
 final _room = _c('room', {
   'temperature': 'sensor.room',
   'humidity': 'sensor.humidity',
@@ -394,6 +489,10 @@ final _shots = <String, _Shot>{
   'air-conditioner': _s(_room, tap: ['AC']),
   'ventilation': _s(_room, tap: ['Ventilation']),
   'dampers': _s(_room, tap: ['Ventilation', 'Dampers']),
+  'entrance': _s(_entrance(shut: false)),
+  'entrance-closed': _s(_entrance(shut: true)),
+  'entrance-tall': _s(_entrance(shut: false), size: _tall),
+  'garage': _s(_entrance(shut: false), tap: ['Garage Opening 45%']),
   'mushroom': _s({
     'type': 'custom:layout-card',
     'layout_type': 'custom:grid-layout',

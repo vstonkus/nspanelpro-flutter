@@ -280,6 +280,41 @@ finger. A list of `presets` of your own takes its place.
 The color of a swatch is only drawn; what is sent is the preset's `effect`, `rgb_color`,
 `color_temp_kelvin` or `brightness_pct`, as with any light preset.
 
+`custom:nspanel-entrance-card` is the way in and out on one screen, native only. A picture of the
+garage and the gate as they stand, their buttons, a row of lights, a mode, a script for leaving,
+and whether the windows and doors are shut. Alone on a page it fills the screen; every part can
+be left out.
+
+```yaml
+type: custom:nspanel-entrance-card
+battery: sensor.car_battery       # in the top right corner
+garage:
+  entity: cover.garage            # a tap on the picture opens its page
+  name: Garage
+  car: binary_sensor.car_at_home  # the car is in the picture while this is on
+  buttons:                        # up to three more, on that page
+    - { entity: button.garage_half, name: Half, icon: mdi:arrow-collapse-vertical }
+gate:
+  entity: sensor.gate             # what it says is shown; it only has to tell shut from open
+  name: Gate
+  closed: Closed                  # its words for that, one or a list; default `closed`, `open`
+  open: Open                      # any other word is drawn ajar
+  slides: left                    # default; or `right`
+  buttons:                        # up to three
+    - { entity: script.gate, name: Gate }
+    - { entity: script.gate_walk, name: Walk, icon: mdi:walk }
+lights:                           # up to four, as on the room card
+  - { entity: light.porch, name: Porch, icon: mdi:coat-rack }
+mode: { entity: input_boolean.open_house, name: Open house }     # orange while it is on
+leave: { entity: script.leaving, name: Leaving }
+openings:                         # up to six; `on` is open
+  - { entity: binary_sensor.kitchen_window, name: Kitchen window, kind: window }
+  - { entity: binary_sensor.terrace_door, name: Terrace }
+```
+
+**The garage and gate buttons act on a single press**, without asking. A button says whether
+Home Assistant took the command; what the door does is in the picture.
+
 The alarm card is the one with a keypad: when the alarm wants a code, arming or disarming
 opens one full screen, and a refused code says so and clears. It rings the built-in
 `armed`, `disarmed` and `alarm` sounds as the state changes (`sounds: false` to stop it).

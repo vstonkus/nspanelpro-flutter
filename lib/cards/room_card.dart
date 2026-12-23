@@ -43,7 +43,7 @@ class RoomCard extends StatelessWidget {
       children: [
         SizedBox(
           height: _header,
-          child: _RoomHeader(config: config, env: env),
+          child: RoomHeader(config: config, env: env),
         ),
         for (final row in rows) ...[
           const SizedBox(height: _gap),
@@ -51,7 +51,7 @@ class RoomCard extends StatelessWidget {
             flex: 102,
             child: _row([
               for (final l in row.maps('lights'))
-                _RoomLight(
+                RoomLight(
                   key: ValueKey(l['entity']),
                   config: l,
                   env: env,
@@ -102,16 +102,24 @@ class RoomCard extends StatelessWidget {
 
 // ---- the line on top -------------------------------------------------------
 
-class _RoomHeader extends StatefulWidget {
-  const _RoomHeader({required this.config, required this.env});
+class RoomHeader extends StatefulWidget {
+  const RoomHeader({
+    super.key,
+    required this.config,
+    required this.env,
+    this.trailing,
+  });
   final CardConfig config;
   final PanelEnv env;
 
+  /// Behind the readings, at the right edge.
+  final Widget? trailing;
+
   @override
-  State<_RoomHeader> createState() => _RoomHeaderState();
+  State<RoomHeader> createState() => _RoomHeaderState();
 }
 
-class _RoomHeaderState extends State<_RoomHeader> {
+class _RoomHeaderState extends State<RoomHeader> {
   Timer? _timer;
   DateTime _now = DateTime.now();
 
@@ -215,6 +223,7 @@ class _RoomHeaderState extends State<_RoomHeader> {
             );
           },
         ),
+        ?widget.trailing,
         const SizedBox(width: 6),
       ],
     );
@@ -245,22 +254,26 @@ class _RoomHeaderState extends State<_RoomHeader> {
 
 /// A tap switches, a hold opens the lamp's page, a finger up or down anywhere
 /// on it dims. With `dim: false` that last one is left to the page.
-class _RoomLight extends StatefulWidget {
-  const _RoomLight({
+class RoomLight extends StatefulWidget {
+  const RoomLight({
     super.key,
     required this.config,
     required this.env,
     required this.dims,
+    this.narrow = false,
   });
   final CardConfig config;
   final PanelEnv env;
   final bool dims;
 
+  /// Four in a row: the name on one line, as large as fits.
+  final bool narrow;
+
   @override
-  State<_RoomLight> createState() => _RoomLightState();
+  State<RoomLight> createState() => _RoomLightState();
 }
 
-class _RoomLightState extends State<_RoomLight> with EchoMixin, LightTap {
+class _RoomLightState extends State<RoomLight> with EchoMixin, LightTap {
   @override
   LightControls get controls => LightControls(widget.config, widget.env);
 
@@ -391,10 +404,16 @@ class _RoomLightState extends State<_RoomLight> with EchoMixin, LightTap {
     );
   }
 
+  Widget _oneLine(Widget text) => widget.narrow
+      ? FittedBox(fit: BoxFit.scaleDown, child: text)
+      : text;
+
   /// The name in the middle; the level under it only while there is one, in
   /// room that is always kept, so the name stays where it is.
   Widget _face(IconData icon, String name, bool lit, String note) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 9, 8, 5),
+    padding: widget.narrow
+        ? const EdgeInsets.fromLTRB(6, 9, 6, 5)
+        : const EdgeInsets.fromLTRB(8, 9, 8, 5),
     child: Column(
       children: [
         Icon(
@@ -405,17 +424,19 @@ class _RoomLightState extends State<_RoomLight> with EchoMixin, LightTap {
         ),
         Expanded(
           child: Center(
-            child: Text(
-              name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: lit ? Ns.text : Ns.text.withValues(alpha: .86),
-                fontSize: 17,
-                height: 1.12,
-                fontWeight: FontWeight.w700,
-                shadows: lit ? Ns.shadow : null,
+            child: _oneLine(
+              Text(
+                name,
+                maxLines: widget.narrow ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: lit ? Ns.text : Ns.text.withValues(alpha: .86),
+                  fontSize: widget.narrow ? 15.5 : 17,
+                  height: 1.12,
+                  fontWeight: FontWeight.w700,
+                  shadows: lit ? Ns.shadow : null,
+                ),
               ),
             ),
           ),
