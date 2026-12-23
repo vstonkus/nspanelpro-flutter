@@ -30,7 +30,7 @@ Future<PanelEnv> _env(FakeHa fake) async {
   );
 }
 
-/// Every word, as a closure, so one test can hold all three languages to
+/// Every word, as a closure, so one test can hold every language to
 /// "said something" - a blank label is the failure a table like this has.
 List<String> _everything(Strings t) => [
   t.unavailable, t.unknown, t.missing, t.on, t.off, t.turnOn, t.turnOff,
@@ -48,6 +48,9 @@ List<String> _everything(Strings t) => [
     t.hvacMode(m)!,
   for (final a in ['heating', 'cooling', 'drying', 'fan', 'idle', 'off', 'preheating', 'defrosting'])
     t.hvacAction(a),
+  for (final p in ['none', 'eco', 'sleep', 'boost', 'away', 'intensive', 'kitchen', 'fireplace'])
+    t.climatePreset(p),
+  t.climatePower, t.climateRoom,
   t.climateNow('21.5'), t.climateEco, t.climateDay, t.climateWarm,
   t.mediaNothing, t.mediaPaused, t.mediaPlaying, t.mediaPrevious, t.mediaPause,
   t.mediaPlay, t.mediaNext, t.mediaStop,
@@ -86,14 +89,15 @@ void main() {
     expect(langFromCode('de_AT'), Lang.de);
     expect(langFromCode('DE-ch'), Lang.de);
     expect(langFromCode('en-GB'), Lang.en);
+    expect(langFromCode('lt-LT'), Lang.lt);
     expect(langFromCode('fr'), isNull);
     expect(langFromCode(''), isNull);
     expect(langFromCode(null), isNull);
   });
 
-  test('every word exists in all three languages, and Dutch and German are not English', () {
+  test('every word exists in every language, and the others are not English', () {
     final en = _everything(Strings.en);
-    for (final t in [Strings.nl, Strings.de]) {
+    for (final t in [Strings.nl, Strings.de, Strings.lt]) {
       final other = _everything(t);
       expect(other.length, en.length);
       expect(other.where((s) => s.trim().isEmpty), isEmpty, reason: '${t.lang}');
@@ -116,6 +120,8 @@ void main() {
     expect(Strings.en.shortDate(d), 'Mon 16 Nov');
     expect(Strings.nl.shortDate(d), 'ma 16 nov');
     expect(Strings.de.shortDate(d), 'Mo, 16. Nov');
+    expect(Strings.lt.longDate(d), 'Pirmadienis, lapkričio 16 d.');
+    expect(Strings.lt.shortDate(d), 'Pr, lapkričio 16 d.');
     expect(Strings.de.armIn('away'), 'Abwesend aktivieren');
     expect(Strings.en.armIn('away'), 'Arm away');
   });
