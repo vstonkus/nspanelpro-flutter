@@ -47,6 +47,9 @@ class ClimateControl extends ChangeNotifier {
   HaState? get _state => env.states.get(entity);
 
   String? _mode, _fan, _preset;
+
+  /// Counts modes and presets asked for; the last one wins.
+  int _order = 0;
   double? _target;
   Timer? _modeTimer, _fanTimer, _presetTimer, _targetTimer, _sendTimer;
 
@@ -76,12 +79,20 @@ class ClimateControl extends ChangeNotifier {
     ];
   }
 
-  void setPreset(String to) {
+  /// [on]: the mode to start it with first, for a unit that is off. A preset
+  /// alone does not start every unit.
+  Future<void> setPreset(String to, {String? on}) async {
+    final asked = ++_order;
     _preset = to;
     _presetTimer?.cancel();
     _presetTimer = Timer(_wait, () => _forget(() => _preset = null));
-    _call('set_preset_mode', {'preset_mode': to});
     notifyListeners();
+    if (on != null) {
+      final started = await _setMode(on);
+      // another one was picked meanwhile, or off
+      if (!started || asked != _order) return;
+    }
+    await _call('set_preset_mode', {'preset_mode': to});
   }
 
   /// Null when it has no single setpoint now.
@@ -119,10 +130,15 @@ class ClimateControl extends ChangeNotifier {
     ];
   }
 
-  Future<void> _call(String service, Map<String, dynamic> data) =>
+  Future<bool> _call(String service, Map<String, dynamic> data) =>
       env.conn.callService('climate', service, {'entity_id': entity, ...data});
 
   void setMode(String mode) {
+    _order++;
+    _setMode(mode);
+  }
+
+  Future<bool> _setMode(String mode) {
     if (mode == 'off' && _sendTimer != null) {
       // off is the last word: a setpoint sent after it starts some units again
       _sendTimer!.cancel();
@@ -132,8 +148,9 @@ class ClimateControl extends ChangeNotifier {
     _mode = mode;
     _modeTimer?.cancel();
     _modeTimer = Timer(_wait, () => _forget(() => _mode = null));
-    _call('set_hvac_mode', {'hvac_mode': mode});
+    final sent = _call('set_hvac_mode', {'hvac_mode': mode});
     notifyListeners();
+    return sent;
   }
 
   /// On is the one mode the card was given. HA's own `climate.toggle` would

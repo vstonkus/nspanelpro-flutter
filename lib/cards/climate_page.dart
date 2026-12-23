@@ -9,6 +9,7 @@ import '../ui/theme.dart';
 import '../util/fmt.dart';
 import '../util/icons.dart';
 import 'climate_control.dart';
+import 'dampers_page.dart';
 
 /// `page: ventilation`: a unit that is run by its presets, not its modes.
 bool isVentilation(CardConfig c) => c.str('page') == 'ventilation';
@@ -45,7 +46,7 @@ String climateDoing(ClimateControl climate, HaState? s, Strings tr) {
   final mode = climate.modeOf(s);
   final preset = climate.presetOf(s);
   return mode != 'off' && isVentilation(climate.c) && preset != null
-      ? tr.climatePreset(preset)
+      ? tr.climatePreset(preset, air: true)
       : tr.hvacMode(mode) ?? tr.state(mode);
 }
 
@@ -66,7 +67,6 @@ class ClimatePage extends StatelessWidget {
     'intensive',
     'boost',
     'kitchen',
-    'fireplace',
   ];
 
   @override
@@ -77,6 +77,10 @@ class ClimatePage extends StatelessWidget {
         ? c.maps('info').take(3).toList()
         : const <CardConfig>[];
     final humidity = c.str('humidity');
+    // asked for now, so the dampers' page opens with where they are
+    for (final d in c.maps('covers')) {
+      env.states.get(d.str('entity') ?? '');
+    }
     return ListenableBuilder(
       listenable: Listenable.merge([
         own,
@@ -106,7 +110,7 @@ class ClimatePage extends StatelessWidget {
               : '${((degrees(v) / by).round() * by).toStringAsFixed(1)}°',
           actions: const [],
           detail: isVentilation(c)
-              ? _ventilation(s, tr, accent, info)
+              ? _ventilation(context, s, tr, accent, info)
               : _conditioner(s, tr, accent),
           onInput: t == null ? null : (v) => climate.previewTarget(degrees(v)),
           onCommit: t == null
@@ -173,7 +177,9 @@ class ClimatePage extends StatelessWidget {
     );
   }
 
+  /// Off is the first step, then the presets from little air to much.
   Widget _ventilation(
+    BuildContext context,
     HaState? s,
     Strings tr,
     Color accent,
@@ -187,6 +193,7 @@ class ClimatePage extends StatelessWidget {
           : _air,
     );
     final on = climate.modes(s).firstOrNull;
+    final covers = climate.c.maps('covers');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -194,41 +201,51 @@ class ClimatePage extends StatelessWidget {
           flex: 2,
           child: SheetGrid(
             children: [
-              for (final p in presets.take(6))
+              _mode('off', off ? 'off' : '', tr, accent),
+              for (final p in presets.take(5))
                 SheetTile(
                   icon: mdi(_presetIcons[p], MdiIcons.fan),
-                  label: tr.climatePreset(p),
+                  label: tr.climatePreset(p, air: true),
                   selected: !off && p == now,
                   color: accent,
-                  onTap: off ? null : () => climate.setPreset(p),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: SheetGrid.gap),
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                flex: 2,
-                child: _Readings(info: info, states: climate.env.states),
-              ),
-              const SizedBox(width: SheetGrid.gap),
-              Expanded(
-                child: SheetTile(
-                  icon: MdiIcons.power,
-                  label: off ? tr.turnOn : tr.turnOff,
-                  onTap: !off
-                      ? () => climate.setMode('off')
-                      : on == null
+                  onTap: off && on == null
                       ? null
-                      : () => climate.setMode(on),
+                      : () => climate.setPreset(p, on: off ? on : null),
                 ),
-              ),
             ],
           ),
         ),
+        if (info.isNotEmpty || covers.isNotEmpty) ...[
+          const SizedBox(height: SheetGrid.gap),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (info.isNotEmpty)
+                  Expanded(
+                    flex: 2,
+                    child: _Readings(info: info, states: climate.env.states),
+                  ),
+                if (info.isNotEmpty && covers.isNotEmpty)
+                  const SizedBox(width: SheetGrid.gap),
+                if (covers.isNotEmpty)
+                  Expanded(
+                    child: SheetTile(
+                      icon: mdi('mdi:valve'),
+                      label: tr.dampers,
+                      onTap: () => openDampersPage(
+                        context,
+                        climate.c.titleOr(friendlyName(s, climate.entity)),
+                        covers,
+                        climate.env,
+                        accent,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

@@ -44,9 +44,14 @@ final _states = {
     'min_temp': 5,
     'max_temp': 40,
     'hvac_modes': ['off', 'heat_cool'],
-    'preset_modes': ['standby', 'normal', 'intensive'],
+    'preset_modes': ['standby', 'boost', 'fireplace', 'normal', 'intensive'],
     'preset_mode': 'normal',
   }),
+  'cover.in': st('cover.in', 'open', {
+    'current_position': 25,
+    'supported_features': 15,
+  }),
+  'cover.out': st('cover.out', 'unavailable', {'supported_features': 15}),
   'sensor.t': st('sensor.t', '24.2', {'unit_of_measurement': '°C'}),
   'sensor.h': st('sensor.h', '53', {'unit_of_measurement': '%'}),
   'weather.w': st('weather.w', 'cloudy', {'temperature': 5}),
@@ -72,7 +77,7 @@ const _room = {
       ],
     },
     {
-      'size': 'small',
+      'dim': false,
       'lights': [
         {'entity': 'light.table', 'name': 'Table'},
       ],
@@ -80,7 +85,15 @@ const _room = {
   ],
   'climate': [
     {'entity': 'climate.ac', 'name': 'AC'},
-    {'entity': 'climate.air', 'name': 'Air', 'page': 'ventilation'},
+    {
+      'entity': 'climate.air',
+      'name': 'Air',
+      'page': 'ventilation',
+      'covers': [
+        {'entity': 'cover.in', 'name': 'Supply'},
+        {'entity': 'cover.out', 'name': 'Extract'},
+      ],
+    },
   ],
 };
 
@@ -149,7 +162,7 @@ List<(String, Map<String, dynamic>)> _calls(FakeHa fake) => [
 ];
 
 void main() {
-  testWidgets('a tap switches, on the full tile and the small one', (t) async {
+  testWidgets('a tap switches, also where a drag does not dim', (t) async {
     final fake = await _mount(t);
     await t.tap(find.text('Sofa'));
     await t.tap(find.text('Table'));
@@ -189,7 +202,7 @@ void main() {
     expect(find.text('50%'), findsOneWidget);
   });
 
-  testWidgets('the small tile dims on its page only', (t) async {
+  testWidgets('dim: false leaves dimming to the page', (t) async {
     final fake = await _mount(t);
     await t.drag(find.text('Table'), const Offset(0, -80));
     await t.pump(const Duration(seconds: 3));
@@ -198,6 +211,18 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(ControlSheet), findsOneWidget);
     expect(fake.calls, isEmpty);
+  });
+
+  testWidgets('the level is there only while a light is on', (t) async {
+    await _mount(t);
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.textContaining('%'), findsNWidgets(3)); // and the humidity
+    // both climate units still say what they do
+    expect(find.text(Strings.en.off), findsOneWidget);
+    // every row is as high as the next
+    double top(String s) => t.getCenter(find.text(s)).dy;
+    expect(top('Table') - top('Sofa'), greaterThan(110));
   });
 
   testWidgets('presets with a colour are swatches, and send the effect alone', (
@@ -246,14 +271,21 @@ void main() {
     });
   });
 
-  testWidgets('ventilation: its presets, and off', (t) async {
+  testWidgets('ventilation: off and its presets, weak to strong', (t) async {
     final fake = await _mount(t);
     await t.tap(find.text('Air'));
     await t.pumpAndSettle();
     expect(find.text(Strings.en.climatePreset('standby')), findsNothing);
+    expect(find.text(Strings.en.climatePreset('fireplace')), findsNothing);
+    final x = [
+      for (final p in [Strings.en.off, 'Normal', 'Intensive'])
+        t.getCenter(find.text(p).last).dx,
+    ];
+    expect(x, [...x]..sort());
+    expect(find.text('Maximum'), findsOneWidget);
     await t.tap(find.text(Strings.en.climatePreset('intensive')));
     await t.pump(const Duration(seconds: 5));
-    await t.tap(find.text(Strings.en.turnOff));
+    await t.tap(find.text(Strings.en.off));
     await t.pump(const Duration(seconds: 5));
     expect(
       [for (final c in _calls(fake)) c.$2],
@@ -262,6 +294,99 @@ void main() {
         {'hvac_mode': 'off'},
       ],
     );
+  });
+
+  testWidgets('a preset starts ventilation that is off', (t) async {
+    final off = st('climate.air', 'off', {
+      ...(_states['climate.air']!['attributes'] as Map).cast<String, dynamic>(),
+    });
+    final fake = await _mount(t, {'climate.air': off});
+    await t.tap(find.text('Air'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Intensive'));
+    await t.pump(const Duration(seconds: 5));
+    expect(
+      [for (final c in _calls(fake)) c.$2],
+      [
+        {'hvac_mode': 'heat_cool'},
+        {'preset_mode': 'intensive'},
+      ],
+    );
+  });
+
+  group('the dampers', () {
+    Future<FakeHa> open(WidgetTester t) async {
+      final fake = await _mount(t);
+      await t.tap(find.text('Air'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(Strings.en.dampers));
+      await t.pumpAndSettle();
+      expect(fake.calls, isEmpty);
+      return fake;
+    }
+
+    void now(FakeHa fake, String state, int position) {
+      final s = fake.states['cover.in']!;
+      s['state'] = state;
+      (s['attributes'] as Map)['current_position'] = position;
+      fake.push('cover.in');
+    }
+
+    testWidgets('shows where it goes until it is there, and stops', (t) async {
+      final fake = await open(t);
+      expect(find.text('25%'), findsOneWidget);
+      await t.tap(find.text(Strings.en.coverOpen).first);
+      await t.pump();
+      now(fake, 'opening', 30);
+      await t.pump(const Duration(seconds: 6));
+      expect(find.text('100%'), findsOneWidget);
+      await t.tap(find.text(Strings.en.coverStop));
+      now(fake, 'open', 60);
+      await t.pump(const Duration(seconds: 1));
+      await t.pump();
+      expect(find.text('60%'), findsOneWidget);
+      expect(find.text(Strings.en.coverStop), findsNothing);
+      expect(
+        [for (final c in _calls(fake)) c.$1],
+        ['cover.open_cover', 'cover.stop_cover'],
+      );
+    });
+
+    testWidgets('a drag sends one position, a taken one none', (t) async {
+      final fake = await open(t);
+      Future<TestGesture> drag() async {
+        final g = await t.startGesture(t.getCenter(find.text('25%')));
+        for (var i = 0; i < 8; i++) {
+          await g.moveBy(const Offset(0, -6));
+          await t.pump(const Duration(milliseconds: 16));
+        }
+        return g;
+      }
+
+      await (await drag()).cancel();
+      await t.pump(const Duration(seconds: 5));
+      expect(fake.calls, isEmpty);
+      expect(find.text('25%'), findsOneWidget);
+      await (await drag()).up();
+      await t.pump(const Duration(seconds: 1));
+      final (service, data) = _calls(fake).single;
+      expect(service, 'cover.set_cover_position');
+      expect(data['position'], greaterThan(55));
+      // it never moved: back to what is
+      await t.pump(const Duration(seconds: 5));
+      expect(find.text('25%'), findsOneWidget);
+    });
+
+    testWidgets('one that is away takes nothing', (t) async {
+      final fake = await open(t);
+      expect(find.text(Strings.en.unavailable), findsOneWidget);
+      await t.tap(
+        find.text(Strings.en.coverOpen).last,
+        warnIfMissed: false,
+      );
+      await t.pump(const Duration(seconds: 1));
+      expect(fake.calls, isEmpty);
+    });
   });
 
   group('style: week', () {

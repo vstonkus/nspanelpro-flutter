@@ -218,7 +218,9 @@ class Strings {
 
   /// A thermostat's `preset_mode`. HA has a handful of its own; ventilation
   /// units add theirs.
-  String climatePreset(String mode) => switch (mode) {
+  String climatePreset(String mode, {bool air = false}) => switch (mode) {
+    // the last of a ventilation unit's steps, not a burst of power
+    'boost' when air => _t('Maximum', 'Maximaal', 'Maximum', 'Maksimalus'),
     'none' => _t('Normal', 'Normaal', 'Normal', 'Įprastas'),
     'normal' => _t('Normal', 'Normaal', 'Normal', 'Normalus'),
     'eco' => _t('Eco', 'Eco', 'Eco', 'ECO'),
@@ -236,6 +238,10 @@ class Strings {
     'air_quality' => _t('Air quality', 'Luchtkwaliteit', 'Luftqualität', 'Oro kokybė'),
     _ => state(mode),
   };
+
+  /// The valves in the ducts of a ventilation unit.
+  String get dampers => _t('Dampers', 'Kleppen', 'Klappen', 'Sklendės');
+
   /// The room's own temperature, behind the mode.
   String climateRoom(String temp) =>
       _t('room $temp', 'kamer $temp', 'Raum $temp', 'kambaryje $temp');

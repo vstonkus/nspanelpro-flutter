@@ -48,14 +48,14 @@ class RoomCard extends StatelessWidget {
         for (final row in rows) ...[
           const SizedBox(height: _gap),
           Expanded(
-            flex: row.str('size') == 'small' ? 62 : 122,
+            flex: 102,
             child: _row([
               for (final l in row.maps('lights'))
                 _RoomLight(
                   key: ValueKey(l['entity']),
                   config: l,
                   env: env,
-                  small: row.str('size') == 'small',
+                  dims: l.boolOr('dim', row.boolOr('dim', true)),
                 ),
             ]),
           ),
@@ -243,19 +243,18 @@ class _RoomHeaderState extends State<_RoomHeader> {
 
 // ---- a light ---------------------------------------------------------------
 
-/// A tap switches, a hold opens the lamp's page. The full tile also dims,
-/// with a finger up or down anywhere on it; the small one leaves that to the
-/// page.
+/// A tap switches, a hold opens the lamp's page, a finger up or down anywhere
+/// on it dims. With `dim: false` that last one is left to the page.
 class _RoomLight extends StatefulWidget {
   const _RoomLight({
     super.key,
     required this.config,
     required this.env,
-    required this.small,
+    required this.dims,
   });
   final CardConfig config;
   final PanelEnv env;
-  final bool small;
+  final bool dims;
 
   @override
   State<_RoomLight> createState() => _RoomLightState();
@@ -332,7 +331,7 @@ class _RoomLightState extends State<_RoomLight> with EchoMixin, LightTap {
           widget.config.str('icon') ?? s?.attr<String>('icon'),
           MdiIcons.lightbulb,
         );
-        final canDrag = !broken && !widget.small && caps.brightness;
+        final canDrag = !broken && widget.dims && caps.brightness;
         return Listener(
           onPointerDown: (_) => _cancelled = false,
           onPointerCancel: (_) => _cancelled = true,
@@ -357,9 +356,7 @@ class _RoomLightState extends State<_RoomLight> with EchoMixin, LightTap {
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: Ns.surface,
-                    borderRadius: BorderRadius.circular(
-                      widget.small ? 18 : Ns.radius,
-                    ),
+                    borderRadius: BorderRadius.circular(Ns.radius),
                   ),
                   child: Stack(
                     fit: StackFit.expand,
@@ -368,28 +365,21 @@ class _RoomLightState extends State<_RoomLight> with EchoMixin, LightTap {
                         color: accent,
                         level: !lit
                             ? 0
-                            : widget.small || !caps.brightness
-                            ? 1
-                            : level,
-                        line: !widget.small,
+                            : caps.brightness
+                            ? level
+                            : 1,
                         moving: dragging,
                       ),
-                      if (widget.small)
-                        _small(icon, name, lit)
-                      else
-                        _tall(
-                          icon,
-                          name,
-                          lit,
-                          broken
-                              ? tr.unavailable
-                              : !lit
-                              ? tr.off
-                              : caps.brightness
-                              ? '${(level * 100).round()}'
-                              : tr.on,
-                          percent: lit && caps.brightness,
-                        ),
+                      _face(
+                        icon,
+                        name,
+                        lit,
+                        broken
+                            ? tr.unavailable
+                            : lit && caps.brightness
+                            ? '${(level * 100).round()}%'
+                            : '',
+                      ),
                     ],
                   ),
                 ),
@@ -401,75 +391,11 @@ class _RoomLightState extends State<_RoomLight> with EchoMixin, LightTap {
     );
   }
 
-  Widget _name(String name, bool lit, TextAlign align) => Text(
-    name,
-    maxLines: 2,
-    overflow: TextOverflow.ellipsis,
-    textAlign: align,
-    style: TextStyle(
-      color: lit ? Ns.text : Ns.text.withValues(alpha: .86),
-      fontSize: 15.5,
-      height: 1.15,
-      fontWeight: FontWeight.w700,
-      shadows: lit ? Ns.shadow : null,
-    ),
-  );
-
-  Widget _tall(
-    IconData icon,
-    String name,
-    bool lit,
-    String value, {
-    required bool percent,
-  }) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
+  /// The name in the middle; the level under it only while there is one, in
+  /// room that is always kept, so the name stays where it is.
+  Widget _face(IconData icon, String name, bool lit, String note) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 9, 8, 5),
     child: Column(
-      children: [
-        Icon(
-          icon,
-          size: 30,
-          color: lit ? Ns.text : Ns.muted,
-          shadows: lit ? Ns.shadow : null,
-        ),
-        Expanded(
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text.rich(
-                TextSpan(
-                  text: value,
-                  children: [
-                    if (percent)
-                      const TextSpan(text: '%', style: TextStyle(fontSize: 15)),
-                  ],
-                ),
-                style: TextStyle(
-                  color: lit ? Ns.text : Ns.muted,
-                  fontSize: percent ? 26 : 17,
-                  height: 1.1,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: Ns.tabular,
-                  shadows: lit ? Ns.shadow : null,
-                ),
-              ),
-            ),
-          ),
-        ),
-        // room for two lines on every tile, so the values share one height
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 38),
-          child: Center(
-            heightFactor: 1,
-            child: _name(name, lit, TextAlign.center),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _small(IconData icon, String name, bool lit) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    child: Row(
       children: [
         Icon(
           icon,
@@ -477,8 +403,36 @@ class _RoomLightState extends State<_RoomLight> with EchoMixin, LightTap {
           color: lit ? Ns.text : Ns.muted,
           shadows: lit ? Ns.shadow : null,
         ),
-        const SizedBox(width: 8),
-        Expanded(child: _name(name, lit, TextAlign.left)),
+        Expanded(
+          child: Center(
+            child: Text(
+              name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: lit ? Ns.text : Ns.text.withValues(alpha: .86),
+                fontSize: 17,
+                height: 1.12,
+                fontWeight: FontWeight.w700,
+                shadows: lit ? Ns.shadow : null,
+              ),
+            ),
+          ),
+        ),
+        Text(
+          note,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: lit ? Ns.text : Ns.muted,
+            fontSize: 13.5,
+            height: 1.2,
+            fontWeight: FontWeight.w600,
+            fontFeatures: Ns.tabular,
+            shadows: lit ? Ns.shadow : null,
+          ),
+        ),
       ],
     ),
   );
@@ -490,12 +444,11 @@ class _Fill extends StatelessWidget {
   const _Fill({
     required this.color,
     required this.level,
-    required this.line,
     required this.moving,
   });
   final Color color;
   final double level;
-  final bool line, moving;
+  final bool moving;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
@@ -508,7 +461,7 @@ class _Fill extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: tintStops(color).strong,
-        border: line ? Border(top: BorderSide(color: color, width: 3)) : null,
+        border: Border(top: BorderSide(color: color, width: 3)),
       ),
       child: const SizedBox.expand(),
     ),

@@ -198,7 +198,6 @@ class ControlSheet extends StatefulWidget {
 class _SheetState extends State<ControlSheet> {
   late double _v = widget.value;
   bool _dragging = false;
-  bool _cancelled = false;
 
   @override
   void didUpdateWidget(ControlSheet oldWidget) {
@@ -364,77 +363,14 @@ class _SheetState extends State<ControlSheet> {
     ),
   );
 
-  /// The slider: a tall capsule that fills with the accent from the bottom
-  /// (from the top for a blind), with a grip on the fill's edge.
-  Widget _capsule() => LayoutBuilder(
-    builder: (_, box) {
-      final h = box.maxHeight;
-      double fromY(double y) => (1 - y / h).clamp(0.0, 1.0);
-      final grip = Padding(
-        padding: const EdgeInsets.all(14),
-        child: Container(
-          width: 44,
-          height: 6,
-          decoration: BoxDecoration(
-            color: Ns.ground.withValues(alpha: .35),
-            borderRadius: BorderRadius.circular(3),
-          ),
-        ),
-      );
-      return Listener(
-        onPointerDown: (_) => _cancelled = false,
-        onPointerCancel: (_) => _cancelled = true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (d) => _set(fromY(d.localPosition.dy), commit: true),
-          onVerticalDragStart: (d) {
-            _dragging = true;
-            _set(fromY(d.localPosition.dy));
-          },
-          onVerticalDragUpdate: (d) => _set(fromY(d.localPosition.dy)),
-          onVerticalDragCancel: () => _dragging = false,
-          onVerticalDragEnd: (_) {
-            final commit = _dragging && !_cancelled;
-            _dragging = false;
-            if (commit) _set(_v, commit: true);
-          },
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: Ns.text.withValues(alpha: .07),
-              borderRadius: BorderRadius.circular(44),
-            ),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: _v),
-              duration: _dragging
-                  ? Duration.zero
-                  : const Duration(milliseconds: 120),
-              builder: (_, v, child) => FractionalTranslation(
-                translation: widget.fromTop ? Offset(0, -v) : Offset(0, 1 - v),
-                child: child,
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: widget.fromTop
-                        ? [tintStops(widget.accent).strong, widget.accent]
-                        : [widget.accent, tintStops(widget.accent).strong],
-                  ),
-                ),
-                child: Align(
-                  alignment: widget.fromTop
-                      ? Alignment.bottomCenter
-                      : Alignment.topCenter,
-                  child: grip,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    },
+  Widget _capsule() => LevelCapsule(
+    value: _v,
+    accent: widget.accent,
+    fromTop: widget.fromTop,
+    enabled: widget.enabled,
+    onDragging: (d) => _dragging = d,
+    onInput: _set,
+    onCommit: (v) => _set(v, commit: true),
   );
 
   /// − and + as one segmented pill.
@@ -647,6 +583,126 @@ class _SheetState extends State<ControlSheet> {
       },
     );
   }
+}
+
+/// The slider: a tall capsule that fills with the accent from the bottom
+/// (from the top for a blind), with a grip on the fill's edge.
+class LevelCapsule extends StatefulWidget {
+  const LevelCapsule({
+    super.key,
+    required this.value,
+    required this.accent,
+    required this.onInput,
+    required this.onCommit,
+    this.onDragging,
+    this.fromTop = false,
+    this.grip = true,
+    this.enabled = true,
+    this.radius = 44,
+  });
+  final double value, radius;
+  final Color accent;
+  final bool fromTop, grip, enabled;
+
+  /// Under a finger, and where it lifted.
+  final ValueChanged<double> onInput, onCommit;
+
+  /// A drag began or is over; when over, before its [onCommit].
+  final ValueChanged<bool>? onDragging;
+
+  @override
+  State<LevelCapsule> createState() => _LevelCapsuleState();
+}
+
+class _LevelCapsuleState extends State<LevelCapsule> {
+  bool _dragging = false, _cancelled = false;
+  double _last = 0;
+
+  @override
+  void didUpdateWidget(LevelCapsule old) {
+    super.didUpdateWidget(old);
+    if (!widget.enabled) _dragging = false;
+  }
+
+  void _drag(bool on) {
+    _dragging = on;
+    widget.onDragging?.call(on);
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) {
+      final h = box.maxHeight;
+      double fromY(double y) => (1 - y / h).clamp(0.0, 1.0);
+      final grip = Padding(
+        padding: const EdgeInsets.all(14),
+        child: Container(
+          width: 44,
+          height: 6,
+          decoration: BoxDecoration(
+            color: Ns.ground.withValues(alpha: .35),
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+      );
+      return Listener(
+        onPointerDown: (_) => _cancelled = false,
+        onPointerCancel: (_) => _cancelled = true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) => widget.onCommit(fromY(d.localPosition.dy)),
+          onVerticalDragStart: (d) {
+            _drag(true);
+            widget.onInput(_last = fromY(d.localPosition.dy));
+          },
+          onVerticalDragUpdate: (d) =>
+              widget.onInput(_last = fromY(d.localPosition.dy)),
+          onVerticalDragCancel: () => _dragging = false,
+          onVerticalDragEnd: (_) {
+            final commit = _dragging && !_cancelled;
+            _drag(false);
+            if (commit) widget.onCommit(_last);
+          },
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: Ns.text.withValues(alpha: .07),
+              borderRadius: BorderRadius.circular(widget.radius),
+            ),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: widget.value),
+              duration: _dragging
+                  ? Duration.zero
+                  : const Duration(milliseconds: 120),
+              builder: (_, v, child) => FractionalTranslation(
+                translation: widget.fromTop ? Offset(0, -v) : Offset(0, 1 - v),
+                child: child,
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: widget.fromTop
+                        ? [tintStops(widget.accent).strong, widget.accent]
+                        : [widget.accent, tintStops(widget.accent).strong],
+                  ),
+                ),
+                child: !widget.grip
+                    ? const SizedBox.expand()
+                    : Align(
+                        alignment: widget.fromTop
+                            ? Alignment.bottomCenter
+                            : Alignment.topCenter,
+                        child: grip,
+                      ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Title, state, and the way out. The whole strip closes the page, not just

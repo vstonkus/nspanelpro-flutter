@@ -250,7 +250,7 @@ rows:
         presets:                  # with `color` a preset is a swatch on the light's page
           - { name: Red, effect: Red, color: "#F0423C" }
           - { name: Changing, effect: Fade, icon: mdi:palette }
-  - size: small                   # half the height and no dimming here; hold opens the page
+  - dim: false                    # no dimming here, only on the page; also per light
     lights:
       - { entity: light.table, name: Table }
 climate:                          # up to three; a tap opens the page
@@ -259,11 +259,17 @@ climate:                          # up to three; a tap opens the page
     hvac_modes: [auto, cool, heat, dry, fan_only]
     presets: [sleep, eco, none, boost]    # default; the ones the device has, weak to strong
   - entity: climate.ventilation
-    page: ventilation             # run by its presets, with an off button
-    presets: [away, normal, intensive, boost, kitchen, fireplace]     # default; six at most
+    page: ventilation             # off and its presets; one picked while it is off starts it
+    presets: [away, normal, intensive, boost, kitchen]     # default; five at most
     info:                         # up to three readings on the page
       - { entity: sensor.outdoor_temperature, name: Outside }
+    covers:                       # up to three dampers, on a page of their own
+      - { entity: cover.supply_damper, name: Supply }
+      - { entity: cover.extract_damper, name: Extract }
 ```
+
+A light shows its name, and its brightness under it while it is on. A damper is set with a
+finger on its column; while it moves, the button of that direction stops it.
 
 The color of a swatch is only drawn; what is sent is the preset's `effect`, `rgb_color`,
 `color_temp_kelvin` or `brightness_pct`, as with any light preset.
