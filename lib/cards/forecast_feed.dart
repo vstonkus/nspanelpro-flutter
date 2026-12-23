@@ -23,6 +23,9 @@ mixin ForecastFeed<T extends StatefulWidget> on State<T> {
   PanelEnv get forecastEnv;
   CardConfig get forecastConfig;
 
+  /// The most slots the card has room for, whatever `forecast_count` says.
+  int get forecastMost => 5;
+
   List<dynamic>? _forecast;
   Future<void> Function()? _unsub;
   bool _subscribing = false;
@@ -98,7 +101,7 @@ mixin ForecastFeed<T extends StatefulWidget> on State<T> {
       source,
       forecastType,
       DateTime.now(),
-    ).take(forecastConfig.intOr('forecast_count', 4).clamp(1, 5)).toList();
+    ).take(forecastConfig.intOr('forecast_count', 4).clamp(1, forecastMost)).toList();
     _arm(left.isEmpty ? null : forecastEnd(left.first, forecastType));
     return left;
   }

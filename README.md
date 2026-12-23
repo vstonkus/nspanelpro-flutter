@@ -228,7 +228,11 @@ temperature over a gradient per condition, with the forecast along the bottom. I
 only; a browser ignores the key and draws the normal card. For pictures instead of gradients,
 set `background_url` to a folder Home Assistant serves, such as `/local/weather`, holding your
 own `Sunny.png`, `Cloud.png`, `Rain.png`, `Snow.png`, `Thunder.png` and `Star.png`. No artwork
-ships with the app. `height` defaults to 480 and `radius` to 0.
+ships with the app. Alone on a page it fills the screen, tall or square, unless `height` is
+set; among other cards `height` defaults to 480. `radius` defaults to 0. `clock: true` puts a big
+clock and the date in the top right corner, and `forecast_count` goes up to 8 here (5 on the
+normal card). After sunset (`sun.sun`) the sky is a night sky, also when the weather
+integration does not say so.
 
 The alarm card is the one with a keypad: when the alarm wants a code, arming or disarming
 opens one full screen, and a refused code says so and clears. It rings the built-in

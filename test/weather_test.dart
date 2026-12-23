@@ -408,7 +408,7 @@ void main() {
     for (final f in forecast) {
       expect(find.text(hourOf(f)), findsOneWidget);
     }
-    expect(find.text(day), findsNothing);
+    expect(find.textContaining(day), findsNothing);
 
     // daily stays on weekdays
     await show({
@@ -416,7 +416,7 @@ void main() {
       'entity': 'weather.home',
       'style': 'pro',
     });
-    expect(find.text(day), findsWidgets);
+    expect(find.textContaining(day), findsWidgets);
     expect(find.text(hourOf(forecast[1])), findsNothing);
 
     await tester.pumpWidget(const SizedBox());

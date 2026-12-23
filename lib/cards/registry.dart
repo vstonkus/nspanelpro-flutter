@@ -26,7 +26,12 @@ import 'weather_pro_card.dart';
 import '../util/weather.dart';
 
 /// A card that lays itself out over the whole page when it is alone on it.
-bool fillsPage(CardConfig c) => cardType(c) == 'layout-card' && c['visibility'] == null;
+bool fillsPage(CardConfig c) =>
+    c['visibility'] == null &&
+    (cardType(c) == 'layout-card' ||
+        cardType(c) == 'nspanel-weather-card' &&
+            c['style'] == 'pro' &&
+            c['height'] == null);
 
 /// `custom:nspanel-*` -> a widget. Anything else says so rather than
 /// vanishing, so a dashboard that mixes in an unsupported card still shows

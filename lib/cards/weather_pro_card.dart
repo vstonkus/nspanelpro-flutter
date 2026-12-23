@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../config/dashboard.dart';
@@ -5,6 +7,8 @@ import '../ha/states.dart';
 import '../util/fmt.dart';
 import '../util/icons.dart';
 import '../l10n/strings.dart';
+import '../ui/mushroom.dart';
+import '../ui/theme.dart';
 import 'env.dart';
 import 'forecast_feed.dart';
 
@@ -35,14 +39,59 @@ class _WeatherProCardState extends State<WeatherProCard>
   PanelEnv get forecastEnv => widget.env;
   @override
   CardConfig get forecastConfig => widget.config;
+  @override
+  int get forecastMost => 8;
+
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    if (c.boolOr('clock', false)) _arm();
+  }
+
+  @override
+  void didUpdateWidget(WeatherProCard old) {
+    super.didUpdateWidget(old);
+    _tick?.cancel();
+    if (c.boolOr('clock', false)) _arm();
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  /// To the next minute.
+  void _arm() {
+    final wait = 60000 - DateTime.now().millisecondsSinceEpoch % 60000 + 20;
+    _tick = Timer(Duration(milliseconds: wait), () {
+      if (mounted) setState(_arm);
+    });
+  }
 
   String _condition(HaState? s) {
     return s?.state.toLowerCase() ?? '';
   }
 
-  bool _night(HaState? s) {
-    return _condition(s) == 'clear-night';
-  }
+  /// HA's `clear-night` is the only condition that says so itself; for the
+  /// others the sun does.
+  bool _night(HaState? s) =>
+      _condition(s) == 'clear-night' ||
+      widget.env.states.get('sun.sun')?.state == 'below_horizon';
+
+  String _icon(HaState s) =>
+      c.str('icon') ??
+      (_night(s)
+          ? switch (_condition(s)) {
+              'partlycloudy' => 'mdi:weather-night-partly-cloudy',
+              'sunny' || 'clear' => 'mdi:weather-night',
+              _ => null,
+            }
+          : null) ??
+      weatherIcons[s.state] ??
+      'mdi:weather-cloudy';
 
   String _background(HaState? s) {
     final condition = _condition(s);
@@ -53,7 +102,7 @@ class _WeatherProCardState extends State<WeatherProCard>
 
       case 'sunny':
       case 'clear':
-        return 'Sunny.png';
+        return _night(s) ? 'Star.png' : 'Sunny.png';
 
       case 'partlycloudy':
         return 'Cloud.png';
@@ -99,6 +148,7 @@ class _WeatherProCardState extends State<WeatherProCard>
     'Rain.png' => const [Color(0xFF2A3644), Color(0xFF55677A)],
     'Snow.png' => const [Color(0xFF5E7388), Color(0xFFAFC0CF)],
     'Thunder.png' => const [Color(0xFF1B1E33), Color(0xFF474A6B)],
+    'Cloud.png' when _night(s) => const [Color(0xFF141B2A), Color(0xFF3A4760)],
     _ => const [Color(0xFF3E4D5E), Color(0xFF8293A5)],
   };
 
@@ -119,97 +169,180 @@ class _WeatherProCardState extends State<WeatherProCard>
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<HaState?>(
-      valueListenable: widget.env.states.listen(entity),
-      builder: (context, s, _) {
-        final broken = s == null || s.isBroken;
+    final state = widget.env.states.listen(entity);
+    final k = Mush.scaleOf(context);
+    final clock = c.boolOr('clock', false);
+    return LayoutBuilder(
+      builder: (context, box) => ListenableBuilder(
+        listenable: Listenable.merge([
+          state,
+          widget.env.states.listen('sun.sun'),
+        ]),
+        builder: (context, _) {
+          final s = state.value;
+          final broken = s == null || s.isBroken;
 
-        final temperature = s?.numAttr('temperature');
-        final unit = s?.attr<String>('temperature_unit') ?? '°';
+          final temperature = s?.numAttr('temperature');
+          final unit = s?.attr<String>('temperature_unit') ?? '°';
 
-        final humidity = s?.numAttr('humidity');
-        final wind = s?.numAttr('wind_speed');
-        final windUnit = s?.attr<String>('wind_speed_unit') ?? '';
+          final humidity = s?.numAttr('humidity');
+          final wind = s?.numAttr('wind_speed');
+          final windUnit = s?.attr<String>('wind_speed_unit') ?? '';
 
-        final condition = _conditionLabel(s);
-        final night = _night(s);
-        final forecast = forecastList(s);
-        final background = _backgroundUrl(s);
+          final condition = _conditionLabel(s);
+          final night = _night(s);
+          final forecast = forecastList(s);
+          final background = _backgroundUrl(s);
 
-        return Container(
-          height: c.numOr('height', 480),
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: Colors.black,
-            borderRadius: BorderRadius.circular(c.numOr('radius', 0)),
-          ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: _gradient(s),
+          return Container(
+            // alone on a page without a height of its own it is the page
+            height: c['height'] == null && box.maxHeight.isFinite
+                ? null
+                : c.numOr('height', 480),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: Colors.black,
+              borderRadius: BorderRadius.circular(c.numOr('radius', 0)),
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: _gradient(s),
+                    ),
                   ),
                 ),
-              ),
-              if (background != null)
-                Image(
-                  image: _imageProvider(background, context),
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  // a missing picture leaves the gradient, not a black page
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                ),
+                if (background != null)
+                  Image(
+                    image: _imageProvider(background, context),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    // a missing picture leaves the gradient, not a black page
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
 
-              // ----------------------------------------------------------------
-              // Slight darkening at the top and bottom to keep text readable.
-              // ----------------------------------------------------------------
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: [0.0, 0.22, 0.72, 1.0],
-                    colors: [
-                      Color(0x66000000),
-                      Color(0x12000000),
-                      Color(0x12000000),
-                      Color(0x88000000),
-                    ],
+                // ----------------------------------------------------------------
+                // Slight darkening at the top and bottom to keep text readable.
+                // ----------------------------------------------------------------
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0.0, 0.22, 0.72, 1.0],
+                      colors: [
+                        Color(0x66000000),
+                        Color(0x12000000),
+                        Color(0x12000000),
+                        Color(0x88000000),
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              if (broken)
-                const Positioned.fill(
-                  child: ColoredBox(color: Color(0x66000000)),
-                ),
+                if (broken)
+                  const Positioned.fill(
+                    child: ColoredBox(color: Color(0x66000000)),
+                  ),
 
-              // ----------------------------------------------------------------
-              // Main weather information
-              // ----------------------------------------------------------------
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                c.titleOr(friendlyName(s, entity)),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                // ----------------------------------------------------------------
+                // Main weather information
+                // ----------------------------------------------------------------
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  c.titleOr(friendlyName(s, entity)),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 24 * k,
+                                    fontWeight: FontWeight.w600,
+                                    shadows: const [
+                                      Shadow(
+                                        blurRadius: 5,
+                                        color: Colors.black87,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  condition,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: const Color(0xE6FFFFFF),
+                                    fontSize: 15 * k,
+                                    fontWeight: FontWeight.w500,
+                                    shadows: const [
+                                      Shadow(
+                                        blurRadius: 4,
+                                        color: Colors.black87,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (clock)
+                            _clock(k)
+                          else if (!broken)
+                            _bigIcon(s, 42 * k),
+                        ],
+                      ),
+
+                      const Spacer(),
+
+                      // Temperature
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (clock && !broken) ...[
+                            _bigIcon(s, 72 * k),
+                            const SizedBox(width: 14),
+                          ],
+                          Text(
+                            broken || temperature == null
+                                ? '—'
+                                : fmt(temperature, 0),
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 78 * k,
+                              height: .9,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -3,
+                              shadows: const [
+                                Shadow(blurRadius: 8, color: Colors.black87),
+                              ],
+                            ),
+                          ),
+                          if (!broken && temperature != null)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: 5,
+                                bottom: 7,
+                              ),
+                              child: Text(
+                                unit,
                                 style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 24,
+                                  color: Color(0xEEFFFFFF),
+                                  fontSize: 29,
                                   fontWeight: FontWeight.w600,
                                   shadows: [
                                     Shadow(
@@ -219,143 +352,119 @@ class _WeatherProCardState extends State<WeatherProCard>
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                condition,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xE6FFFFFF),
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w500,
-                                  shadows: [
-                                    Shadow(
-                                      blurRadius: 4,
-                                      color: Colors.black87,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (!broken)
-                          Icon(
-                            mdi(
-                              c.str('icon') ??
-                                  weatherIcons[s.state] ??
-                                  'mdi:weather-cloudy',
                             ),
-                            color: Colors.white,
-                            size: 42,
-                            shadows: const [
-                              Shadow(blurRadius: 6, color: Colors.black87),
-                            ],
-                          ),
-                      ],
-                    ),
-
-                    const Spacer(),
-
-                    // Temperature
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          broken || temperature == null
-                              ? '—'
-                              : fmt(temperature, 0),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 78,
-                            height: .9,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -3,
-                            shadows: [
-                              Shadow(blurRadius: 8, color: Colors.black87),
-                            ],
-                          ),
-                        ),
-                        if (!broken && temperature != null)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 5, bottom: 7),
-                            child: Text(
-                              unit,
-                              style: const TextStyle(
-                                color: Color(0xEEFFFFFF),
-                                fontSize: 29,
-                                fontWeight: FontWeight.w600,
-                                shadows: [
-                                  Shadow(blurRadius: 5, color: Colors.black87),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    if (!broken)
-                      Row(
-                        children: [
-                          if (humidity != null)
-                            _info(
-                              Icons.water_drop_outlined,
-                              '${fmt(humidity, 0)} %',
-                            ),
-                          if (humidity != null && wind != null)
-                            const SizedBox(width: 18),
-                          if (wind != null)
-                            _info(
-                              Icons.air,
-                              '${fmt(wind, 0)} $windUnit'.trim(),
-                            ),
-                          if (night) ...[
-                            const SizedBox(width: 18),
-                            _info(Icons.nightlight_round, tr.night),
-                          ],
                         ],
                       ),
 
-                    if (forecast.isNotEmpty) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 8),
 
-                      SizedBox(
-                        height: 83,
-                        child: Row(
+                      if (!broken)
+                        Row(
                           children: [
-                            for (var i = 0; i < forecast.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 8),
-                              Expanded(child: _forecastDay(forecast[i], unit)),
+                            if (humidity != null)
+                              _info(
+                                Icons.water_drop_outlined,
+                                '${fmt(humidity, 0)} %',
+                              ),
+                            if (humidity != null && wind != null)
+                              const SizedBox(width: 18),
+                            if (wind != null)
+                              _info(
+                                Icons.air,
+                                '${fmt(wind, 0)} $windUnit'.trim(),
+                              ),
+                            if (night) ...[
+                              const SizedBox(width: 18),
+                              _info(Icons.nightlight_round, tr.night),
                             ],
                           ],
                         ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
 
-              if (broken)
-                const Positioned(
-                  right: 18,
-                  top: 18,
-                  child: Text(
-                    'OFFLINE',
-                    style: TextStyle(
-                      color: Color(0xFFFF7777),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1,
-                      shadows: [Shadow(blurRadius: 4, color: Colors.black)],
-                    ),
+                      if (forecast.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+
+                        SizedBox(
+                          height: (forecast.length > 5 ? 100 : 83) * k,
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < forecast.length; i++) ...[
+                                if (i > 0)
+                                  SizedBox(width: forecast.length > 5 ? 5 : 8),
+                                Expanded(
+                                  child: _forecastDay(
+                                    forecast[i],
+                                    k,
+                                    stacked: forecast.length > 5,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-            ],
+
+                if (broken)
+                  const Positioned(
+                    right: 18,
+                    top: 18,
+                    child: Text(
+                      'OFFLINE',
+                      style: TextStyle(
+                        color: Color(0xFFFF7777),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1,
+                        shadows: [Shadow(blurRadius: 4, color: Colors.black)],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _bigIcon(HaState s, double size) => Icon(
+    mdi(_icon(s)),
+    color: Colors.white,
+    size: size,
+    shadows: const [Shadow(blurRadius: 6, color: Colors.black87)],
+  );
+
+  Widget _clock(double k) {
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    const shadows = [Shadow(blurRadius: 5, color: Colors.black87)];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          '${two(now.hour)}:${two(now.minute)}',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 56 * k,
+            height: 1,
+            fontWeight: FontWeight.w300,
+            fontFeatures: Ns.tabular,
+            shadows: shadows,
           ),
-        );
-      },
+        ),
+        const SizedBox(height: 4),
+        Text(
+          tr.longDate(now),
+          style: TextStyle(
+            color: const Color(0xE6FFFFFF),
+            fontSize: 15 * k,
+            fontWeight: FontWeight.w500,
+            shadows: shadows,
+          ),
+        ),
+      ],
     );
   }
 
@@ -383,7 +492,8 @@ class _WeatherProCardState extends State<WeatherProCard>
     );
   }
 
-  Widget _forecastDay(dynamic forecast, String unit) {
+  /// [stacked]: many slots, each too narrow for high and low side by side.
+  Widget _forecastDay(dynamic forecast, double k, {required bool stacked}) {
     final m = forecast is Map ? forecast : const {};
 
     final when = DateTime.tryParse(m['datetime']?.toString() ?? '')?.toLocal();
@@ -397,10 +507,12 @@ class _WeatherProCardState extends State<WeatherProCard>
     final hourly = c.str('forecast_type') == 'hourly';
     final label = when == null
         ? ''
-        : (hourly ? when.hour.toString().padLeft(2, '0') : tr.dayShort(when));
+        : hourly
+        ? when.hour.toString().padLeft(2, '0')
+        : '${tr.dayShort(when)} ${when.day}';
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: .28),
         borderRadius: BorderRadius.circular(12),
@@ -409,42 +521,50 @@ class _WeatherProCardState extends State<WeatherProCard>
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xE6FFFFFF),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: const Color(0xE6FFFFFF),
+                fontSize: (stacked ? 10.5 : 12) * k,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(height: 2),
           Icon(
             mdi(weatherIcons[condition] ?? 'mdi:weather-cloudy'),
-            size: 21,
+            size: 21 * k,
             color: Colors.white,
           ),
           const SizedBox(height: 1),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: fmt(high, 0),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (low != null)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text.rich(
+              TextSpan(
+                children: [
                   TextSpan(
-                    text: ' ${fmt(low, 0)}',
-                    style: const TextStyle(
-                      color: Color(0xB8FFFFFF),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                    text: fmt(high, 0),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14 * k,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-              ],
+                  if (low != null)
+                    TextSpan(
+                      text: '${stacked ? '\n' : ' '}${fmt(low, 0)}',
+                      style: TextStyle(
+                        color: const Color(0xB8FFFFFF),
+                        fontSize: 13 * k,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
+              ),
+              textAlign: TextAlign.center,
             ),
           ),
         ],
