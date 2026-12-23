@@ -36,7 +36,6 @@ class MainActivity : FlutterActivity() {
     private lateinit var touchGuard: WakeTouchGuard
     private var displayEvents: EventChannel.EventSink? = null
     private var saverVisible = false
-    private var nativeIdleTimeout: Int? = null
     private var displayLock: PowerManager.WakeLock? = null
     private val awakeHold = DisplayAwakeHold(
         acquire = {
@@ -55,7 +54,8 @@ class MainActivity : FlutterActivity() {
             displayLock = null
         })
     private fun updateAwakeHold() {
-        awakeHold.update(nativeIdleTimeout != null, foreground, power.isInteractive)
+        // Always, screensaver or not: only a sleep command turns the screen off.
+        awakeHold.update(true, foreground, power.isInteractive)
     }
     private var foreground = true
     private var fingers = 0
@@ -259,7 +259,6 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "nl.mennovanhout.nspanel/displayControl").setMethodCallHandler { call, result ->
             when (call.method) {
                 "idleTimeout" -> {
-                    nativeIdleTimeout = (call.arguments as? Number)?.toInt()?.coerceIn(10000, 86400000)
                     updateAwakeHold()
                     result.success(null)
                 }
