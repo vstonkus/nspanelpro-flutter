@@ -270,8 +270,10 @@ climate:                          # up to three; a tap opens the page
       - { entity: cover.extract_damper, name: Extract }
 ```
 
-A light shows its name, and its brightness under it while it is on. A damper is set with a
-finger on its column; while it moves, the button of that direction stops it.
+A light shows its name, and its brightness under it while it is on. `show_icon: false` leaves
+its icon out, and `text_size: 40` draws the name that large (17 by default) with the brightness
+in proportion; both go on a row or on a single light. A damper is set with a finger on its
+column; while it moves, the button of that direction stops it.
 
 A white lamp that can be warm or cool has a slider for it on its page, in steps of 50 K from the
 warmest to the coolest it can do, with − and + and three places to jump to. The lamp follows the

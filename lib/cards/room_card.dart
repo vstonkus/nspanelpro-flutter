@@ -56,6 +56,9 @@ class RoomCard extends StatelessWidget {
                   config: l,
                   env: env,
                   dims: l.boolOr('dim', row.boolOr('dim', true)),
+                  icon: l.boolOr('show_icon', row.boolOr('show_icon', true)),
+                  textSize: ((l['text_size'] ?? row['text_size']) as num?)
+                      ?.toDouble(),
                 ),
             ]),
           ),
@@ -261,10 +264,16 @@ class RoomLight extends StatefulWidget {
     required this.env,
     required this.dims,
     this.narrow = false,
+    this.icon = true,
+    this.textSize,
   });
   final CardConfig config;
   final PanelEnv env;
-  final bool dims;
+  final bool dims, icon;
+
+  /// The name's size, on one line, with the level in proportion. Null: the
+  /// usual small text.
+  final double? textSize;
 
   /// Four in a row: the name on one line, as large as fits.
   final bool narrow;
@@ -404,59 +413,68 @@ class _RoomLightState extends State<RoomLight> with EchoMixin, LightTap {
     );
   }
 
-  Widget _oneLine(Widget text) => widget.narrow
-      ? FittedBox(fit: BoxFit.scaleDown, child: text)
-      : text;
+  bool get _single => widget.narrow || widget.textSize != null;
+
+  Widget _oneLine(Widget text) =>
+      _single ? FittedBox(fit: BoxFit.scaleDown, child: text) : text;
 
   /// The name in the middle; the level under it only while there is one, in
   /// room that is always kept, so the name stays where it is.
-  Widget _face(IconData icon, String name, bool lit, String note) => Padding(
-    padding: widget.narrow
-        ? const EdgeInsets.fromLTRB(6, 9, 6, 5)
-        : const EdgeInsets.fromLTRB(8, 9, 8, 5),
-    child: Column(
-      children: [
-        Icon(
-          icon,
-          size: 26,
-          color: lit ? Ns.text : Ns.muted,
-          shadows: lit ? Ns.shadow : null,
-        ),
-        Expanded(
-          child: Center(
-            child: _oneLine(
-              Text(
-                name,
-                maxLines: widget.narrow ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: lit ? Ns.text : Ns.text.withValues(alpha: .86),
-                  fontSize: widget.narrow ? 15.5 : 17,
-                  height: 1.12,
-                  fontWeight: FontWeight.w700,
-                  shadows: lit ? Ns.shadow : null,
+  Widget _face(IconData icon, String name, bool lit, String note) {
+    final size = widget.textSize;
+    Widget level(String text) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: lit ? Ns.text : Ns.muted,
+        fontSize: size == null ? 13.5 : size * .75,
+        height: 1.2,
+        fontWeight: FontWeight.w600,
+        fontFeatures: Ns.tabular,
+        shadows: lit ? Ns.shadow : null,
+      ),
+    );
+    return Padding(
+      padding: widget.narrow
+          ? const EdgeInsets.fromLTRB(6, 9, 6, 5)
+          : const EdgeInsets.fromLTRB(8, 9, 8, 5),
+      child: Column(
+        children: [
+          if (widget.icon)
+            Icon(
+              icon,
+              size: 26,
+              color: lit ? Ns.text : Ns.muted,
+              shadows: lit ? Ns.shadow : null,
+            )
+          else
+            // as high as the level, so the name is in the middle of the tile
+            level(''),
+          Expanded(
+            child: Center(
+              child: _oneLine(
+                Text(
+                  name,
+                  maxLines: _single ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: lit ? Ns.text : Ns.text.withValues(alpha: .86),
+                    fontSize: size ?? (widget.narrow ? 15.5 : 17),
+                    height: 1.12,
+                    fontWeight: FontWeight.w700,
+                    shadows: lit ? Ns.shadow : null,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        Text(
-          note,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: lit ? Ns.text : Ns.muted,
-            fontSize: 13.5,
-            height: 1.2,
-            fontWeight: FontWeight.w600,
-            fontFeatures: Ns.tabular,
-            shadows: lit ? Ns.shadow : null,
-          ),
-        ),
-      ],
-    ),
-  );
+          level(note),
+        ],
+      ),
+    );
+  }
 }
 
 /// A block the size of the tile, slid down until its edge is at the level:

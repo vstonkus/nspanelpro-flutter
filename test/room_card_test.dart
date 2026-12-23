@@ -197,6 +197,29 @@ void main() {
     expect(data['brightness_pct'], greaterThan(60));
   });
 
+  testWidgets('a row can leave the icons out and draw large names', (t) async {
+    final (_, env) = await _env();
+    const card = {
+      'type': 'custom:nspanel-room-card',
+      'rows': [
+        {
+          'show_icon': false,
+          'text_size': 40,
+          'lights': [
+            {'entity': 'light.sofa', 'name': 'Sofa'},
+            {'entity': 'light.table', 'name': 'Background', 'show_icon': true},
+          ],
+        },
+      ],
+    };
+    await _show(t, buildCard(card, env));
+    expect(find.byType(Icon), findsOneWidget);
+    expect(t.widget<Text>(find.text('Sofa')).style!.fontSize, 40);
+    expect(t.widget<Text>(find.text('50%')).style!.fontSize, 30);
+    expect(find.text('Off'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('a drag Android takes away sends nothing', (t) async {
     final fake = await _mount(t);
     final g = await t.startGesture(t.getCenter(find.text('Sofa')));
