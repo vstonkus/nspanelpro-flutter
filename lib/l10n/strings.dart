@@ -57,6 +57,17 @@ class Strings {
   String get commandFailed =>
       _t('Command failed', 'Opdracht mislukt', 'Befehl fehlgeschlagen');
 
+  // ---- doorbell ------------------------------------------------------------
+
+  String get intercom => _t('Intercom', 'Intercom', 'Sprechen');
+  String get hangUp => _t('Hang up', 'Ophangen', 'Auflegen');
+  String get intercomFailed =>
+      _t('No connection', 'Geen verbinding', 'Keine Verbindung');
+  String get scriptDone => _t('Done', 'Gelukt', 'Erledigt');
+  String get scriptFailed => _t('Failed', 'Mislukt', 'Fehlgeschlagen');
+  String alsoRinging(String name) =>
+      _t('$name is ringing', '$name belt aan', '$name klingelt');
+
   /// An entity state HA sends as a raw id (`not_home`, `above_horizon`):
   /// the common ones translated, the rest as they come, made readable.
   String state(String raw) {

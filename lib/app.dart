@@ -16,6 +16,7 @@ import 'l10n/strings.dart';
 import 'util/auto_brightness.dart';
 import 'util/device.dart';
 import 'util/display_session.dart';
+import 'util/door_link.dart';
 import 'util/doorbell.dart';
 import 'util/text_scale.dart';
 import 'util/frames.dart';
@@ -372,29 +373,37 @@ class _DashboardState extends State<Dashboard> {
 
   // ---- the panel as a Home Assistant device, over MQTT ---------------------
 
-  Doorbell? _doorbell;
+  Doorbells? _doorbells;
 
   void _startDoorbell() {
-    final s = widget.settings;
-    if (!s.hasDoorbell) return;
-    final bell = Doorbell(
+    final bells = widget.settings.doorbells;
+    if (bells.isEmpty) return;
+    final doorbells = _doorbells = Doorbells(
       states: _states,
-      entity: s.doorbellEntity,
-      show: Duration(seconds: s.doorbellSeconds),
+      bells: bells,
       // another app may have the screen
       onRing: () {
         if (!widget.display.controller.foreground) Device.bringToFront();
       },
     );
-    _doorbell = bell;
-    // asked for now, so its name is there when the bell rings
-    _states.listen(s.doorbellCamera);
+    for (final b in bells) {
+      // asked for now, so the names are there when the bell rings
+      _states.listen(b.camera);
+      if (b.script.isNotEmpty) _states.listen(b.script);
+      debugPrint('doorbell: ${b.entity} shows ${b.camera}');
+    }
     widget.display.doorbell.value = DoorbellOverlay(
-      doorbell: bell,
-      camera: s.doorbellCamera,
+      bells: doorbells,
       env: _env,
+      open: haDoorLinks(_conn),
+      // one microphone: the wake word gives it up for a conversation
+      microphone: (needed) async {
+        if (!mounted) return;
+        if (!needed) return _startVoice();
+        widget.display.voice.value = null;
+        if (_voice.enabled) await _voice.disable();
+      },
     );
-    debugPrint('doorbell: ${s.doorbellEntity} shows ${s.doorbellCamera}');
   }
 
   /// The helper's state comes after the connection is ready; the report on
@@ -609,6 +618,7 @@ class _DashboardState extends State<Dashboard> {
   Future<void> _startVoice() async {
     final st = widget.settings;
     if (!st.voiceEnabled || _voice.enabled || _voiceStarting) return;
+    if (_doorbells?.talking ?? false) return;
     _voiceStarting = true;
     try {
       WakeWordModel? model;
@@ -808,12 +818,12 @@ class _DashboardState extends State<Dashboard> {
     _voiceStatus?.removeListener(_voiceStatusChanged);
     // after the frame: the app root listens, and the tree is locked now
     final display = widget.display;
-    final bell = _doorbell;
+    final bells = _doorbells;
     scheduleMicrotask(() {
       display.voice.value = null;
       display.voiceCovering.value = false;
       display.doorbell.value = null;
-      bell?.dispose();
+      bells?.dispose();
     });
     _voice.dispose();
     _announcer.dispose();

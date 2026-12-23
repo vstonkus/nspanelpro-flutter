@@ -495,13 +495,36 @@ screensaver, from your desk without re-entering the token. The full set of keys 
 ### Doorbell
 
 ```json
-{ "doorbell": { "entity": "binary_sensor.front_door_visitor", "camera": "camera.front_door", "seconds": 30 } }
+{ "doorbell": [
+  { "entity": "binary_sensor.front_door_visitor", "name": "Front door",
+    "camera": "camera.front_door", "stream": "camera.front_door_fluent", "intercom": true,
+    "script": "script.open_front_door", "script_name": "Open", "script_icon": "mdi:door-open",
+    "seconds": 60 }
+] }
 ```
 
-When `entity` goes from `off` to `on`, `camera` fills the screen, over whatever is
-showing. It closes after `seconds` (30 by default) or on a tap. It does not turn a dark screen
-on; let a Home Assistant automation do that if you want it. It comes over the panel's own connection to
-Home Assistant: no MQTT, automation or dashboard card is needed. `"doorbell": null` removes it.
+One doorbell, or a list of them. When `entity` goes from `off` to `on`, its camera is shown over
+whatever is on the screen, with a button for each thing that is configured. Only `entity` and one of
+`camera` and `stream` are required.
+
+| key | |
+|---|---|
+| `camera` | stills, shown at once and whenever the stream is not there |
+| `stream` | a camera Home Assistant offers over WebRTC (its built-in go2rtc): live video |
+| `intercom` | `true` for a button that talks to the door through `stream`; the camera needs two-way audio that go2rtc supports |
+| `script` | a script to run, such as one that opens the door; `script_name` and `script_icon` for its button |
+| `seconds` | how long it stays, 30 by default; a conversation keeps it open |
+
+A ring is silent and opens no microphone: that happens on the intercom button, and ends with the
+button, with the view, when the screen goes off, or after five minutes. Grant the microphone once with
+`adb shell pm grant nl.mennovanhout.nspanel android.permission.RECORD_AUDIO`. The buttons do nothing for
+the first 0.8 seconds, so a finger already on its way does not open a door. Close with the cross or,
+outside a conversation, a tap on the picture. When another doorbell rings it takes the screen, or
+waits as a button during a conversation.
+
+It does not turn a dark screen on; let a Home Assistant automation do that if you want it. All of it
+goes over the panel's own connection to Home Assistant, and video and sound directly to go2rtc: no
+MQTT, automation or dashboard card is needed. `"doorbell": null` removes it.
 
 ### Touch feedback
 

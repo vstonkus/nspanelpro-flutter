@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/strings.dart';
+import '../util/doorbell.dart';
 
 /// Where Home Assistant is and how to prove who we are. Stored on the panel
 /// and nowhere else.
@@ -84,17 +85,11 @@ class Settings {
   /// assistant}. Also under `volumes` in setup.json.
   Map<String, dynamic>? volumes;
 
-  /// Doorbell: {entity, camera, seconds}. When `entity` (a binary_sensor)
-  /// goes from off to on, `camera` fills the screen. Null = none. Also under
-  /// `doorbell` in setup.json.
-  Map<String, dynamic>? doorbell;
+  /// Doorbells: one entry or a list of them, as `doorbell` in setup.json has
+  /// it; see [DoorbellConfig] for the keys.
+  Object? doorbell;
 
-  String get doorbellEntity => doorbell?['entity']?.toString().trim() ?? '';
-  String get doorbellCamera => doorbell?['camera']?.toString().trim() ?? '';
-  int get doorbellSeconds =>
-      ((doorbell?['seconds'] as num?)?.round() ?? 30).clamp(5, 600);
-  bool get hasDoorbell =>
-      doorbellEntity.contains('.') && doorbellCamera.contains('.');
+  List<DoorbellConfig> get doorbells => DoorbellConfig.parseAll(doorbell);
 
   int _volume(String key, int fallback) =>
       ((volumes?[key] as num?)?.round() ?? fallback).clamp(0, 100);
@@ -225,10 +220,15 @@ class Settings {
   static String _languageSetting(String? v) => langFromCode(v)?.name ?? '';
 
   static Map<String, dynamic>? _map(SharedPreferences p, String key) {
+    final v = _json(p, key);
+    return v is Map ? v.cast<String, dynamic>() : null;
+  }
+
+  static Object? _json(SharedPreferences p, String key) {
     final raw = p.getString(key);
     if (raw == null) return null;
     try {
-      return (jsonDecode(raw) as Map).cast<String, dynamic>();
+      return jsonDecode(raw);
     } catch (_) {
       return null;
     }
@@ -311,9 +311,7 @@ class Settings {
                 : null)
           : current?.volumes,
       doorbell: j.containsKey('doorbell')
-          ? (j['doorbell'] is Map
-                ? (j['doorbell'] as Map).cast<String, dynamic>()
-                : null)
+          ? j['doorbell']
           : current?.doorbell,
       textSize: (j['text_size'] as num?)?.toInt() ?? current?.textSize ?? 100,
       language: j.containsKey('language')
@@ -348,7 +346,7 @@ class Settings {
       brightness: _map(p, _kBrightness),
       voice: _map(p, _kVoice),
       volumes: _map(p, _kVolumes),
-      doorbell: _map(p, _kDoorbell),
+      doorbell: _json(p, _kDoorbell),
       textSize: p.getInt(_kTextSize) ?? 100,
       language: p.getString(_kLanguage) ?? '',
       haLanguage: p.getString(_kHaLanguage) ?? '',

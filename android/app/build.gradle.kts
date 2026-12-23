@@ -65,6 +65,11 @@ android {
         }
     }
 
+    // the panel is arm64; plugins bring their libraries for every ABI
+    if (gradle.startParameter.taskNames.any { it.contains("Release") }) {
+        packaging { jniLibs { excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**") } }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (keystorePath != null) "release" else "debug")

@@ -119,6 +119,10 @@ sounds, TTS through HA, self-update from GitHub Releases, start on boot.
   compares it with pymicro-features; run it after touching the C. Tuning is the `cutoff`.
 - **RECORD_AUDIO is a runtime permission.** The first `start` asks on screen and starts the
   mic after the grant; on a panel nobody taps, grant it with `adb shell pm grant`.
+- **The doorbell opens two WebRTC links, on purpose** (`lib/util/door_link.dart`): the picture on
+  a ring, and sound plus microphone only on the intercom button. The talk link has separate audio
+  lines for each direction; on one shared line go2rtc answers with the door's codec only and the
+  panel hears nothing. Never test with a real doorbell sensor or script: they open doors.
 - Sounds are synthesised by `tool/sounds.py`, which also writes `lib/audio/sounds.dart`;
   edit the script, never the outputs. A test holds the folder and the list equal.
 

@@ -4,57 +4,183 @@ import 'package:flutter/foundation.dart';
 
 import '../ha/states.dart';
 
-/// Someone is at the door: [ringing] from the moment [entity] goes from off to
-/// on, for [show] or until it is dismissed. It leaves the screen itself alone:
-/// waking a dark panel is up to Home Assistant.
+/// One `doorbell` entry of setup.json.
+@immutable
+class DoorbellConfig {
+  const DoorbellConfig({
+    required this.entity,
+    required this.camera,
+    this.name = '',
+    this.stream = '',
+    this.intercom = false,
+    this.script = '',
+    this.scriptName = '',
+    this.scriptIcon = '',
+    this.show = const Duration(seconds: 30),
+  });
+
+  /// The binary_sensor that goes on when the button is pressed.
+  final String entity;
+
+  /// The stills: there at once, and all there is without a [stream].
+  final String camera;
+
+  /// A camera Home Assistant serves over WebRTC; empty for stills only.
+  final String stream;
+  final String name;
+
+  /// Offer to talk, through [stream].
+  final bool intercom;
+
+  /// `script.…` behind the second button; empty for no such button.
+  final String script;
+  final String scriptName;
+  final String scriptIcon;
+  final Duration show;
+
+  bool get hasButtons => intercom || script.isNotEmpty;
+
+  /// Null without a usable entity and camera.
+  static DoorbellConfig? parse(Object? raw) {
+    if (raw is! Map) return null;
+    String str(String k) => raw[k]?.toString().trim() ?? '';
+    String id(String k, [String domain = '']) {
+      final v = str(k);
+      return v.contains('.') && v.startsWith(domain) ? v : '';
+    }
+
+    final entity = id('entity');
+    final stream = id('stream', 'camera.');
+    final camera = id('camera', 'camera.');
+    if (entity.isEmpty || (camera.isEmpty && stream.isEmpty)) return null;
+    final seconds = raw['seconds'];
+    return DoorbellConfig(
+      entity: entity,
+      camera: camera.isEmpty ? stream : camera,
+      stream: stream,
+      name: str('name'),
+      intercom: raw['intercom'] == true && stream.isNotEmpty,
+      script: id('script', 'script.'),
+      scriptName: str('script_name'),
+      scriptIcon: str('script_icon'),
+      show: Duration(
+        seconds: (seconds is num ? seconds.round() : 30).clamp(5, 600),
+      ),
+    );
+  }
+
+  /// One entry or a list of them; what cannot be used is left out.
+  static List<DoorbellConfig> parseAll(Object? raw) => [
+    for (final e in raw is List ? raw : [raw]) ?parse(e),
+  ];
+}
+
+/// Someone is at the door: [showing] is set from the moment a doorbell's
+/// sensor goes from off to on, for its `seconds` or until it is dismissed. It
+/// leaves the screen itself alone: waking a dark panel is up to Home Assistant.
 ///
 /// Only a real off to on counts. The first state after a start or a
 /// reconnect, and a sensor coming back from `unavailable`, are not a visitor.
-class Doorbell {
-  Doorbell({
+///
+/// A second doorbell takes the screen from the first, which then is [waiting];
+/// during a conversation ([talking]) it is the second one that waits.
+class Doorbells {
+  Doorbells({
     required HaStates states,
-    required String entity,
-    required this.show,
+    required List<DoorbellConfig> bells,
     this.onRing,
-  }) : _source = states.listen(entity) {
-    _last = _source.value?.state;
-    _source.addListener(_changed);
+  }) {
+    for (final bell in bells) {
+      final source = states.listen(bell.entity);
+      var last = source.value?.state;
+      void changed() {
+        final now = source.value?.state;
+        final before = last;
+        last = now;
+        if (before == 'off' && now == 'on') _ring(bell);
+      }
+
+      source.addListener(changed);
+      _unlisten.add(() => source.removeListener(changed));
+    }
   }
 
-  final Duration show;
   final VoidCallback? onRing;
 
-  final ringing = ValueNotifier<bool>(false);
+  final showing = ValueNotifier<DoorbellConfig?>(null);
+  final waiting = ValueNotifier<DoorbellConfig?>(null);
 
-  final ValueNotifier<HaState?> _source;
-  String? _last;
+  final _unlisten = <VoidCallback>[];
   Timer? _close;
+  bool _talking = false;
 
-  void _changed() {
-    final now = _source.value?.state;
-    final before = _last;
-    _last = now;
-    if (before == 'off' && now == 'on') _ring();
+  /// While true the view stays; the time starts over when it ends.
+  bool get talking => _talking;
+  set talking(bool on) {
+    if (on == _talking) return;
+    _talking = on;
+    if (on) {
+      _close?.cancel();
+    } else {
+      touched();
+    }
   }
 
-  void _ring() {
-    debugPrint('doorbell: ringing');
+  void _ring(DoorbellConfig bell) {
+    debugPrint('doorbell: ${bell.entity} ringing');
     onRing?.call();
-    ringing.value = true;
-    _close?.cancel();
-    _close = Timer(show, dismiss);
+    final current = showing.value;
+    if (current == null || identical(current, bell)) {
+      showing.value = bell;
+      touched();
+    } else if (_talking) {
+      waiting.value = bell;
+    } else {
+      _show(bell, thenWaiting: current);
+    }
   }
 
-  void dismiss() {
+  /// The time starts over: a ring, or a button was used.
+  void touched() {
     _close?.cancel();
-    if (!ringing.value) return;
+    final bell = showing.value;
+    if (bell == null || _talking) return;
+    _close = Timer(bell.show, () {
+      waiting.value = null;
+      dismiss();
+    });
+  }
+
+  void _show(DoorbellConfig bell, {DoorbellConfig? thenWaiting}) {
+    _talking = false;
+    waiting.value = thenWaiting;
+    showing.value = bell;
+    touched();
+  }
+
+  /// To the door that waits; the one showing waits instead.
+  void swap() {
+    final next = waiting.value;
+    if (next != null) _show(next, thenWaiting: showing.value);
+  }
+
+  /// Closes the one showing; one that waits comes next.
+  void dismiss() {
+    if (showing.value == null) return;
+    final next = waiting.value;
+    if (next != null) return _show(next);
+    _close?.cancel();
+    _talking = false;
     debugPrint('doorbell: closed');
-    ringing.value = false;
+    showing.value = null;
   }
 
   void dispose() {
     _close?.cancel();
-    _source.removeListener(_changed);
-    ringing.dispose();
+    for (final u in _unlisten) {
+      u();
+    }
+    showing.dispose();
+    waiting.dispose();
   }
 }
