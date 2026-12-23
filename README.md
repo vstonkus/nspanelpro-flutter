@@ -271,6 +271,10 @@ climate:                          # up to three; a tap opens the page
 A light shows its name, and its brightness under it while it is on. A damper is set with a
 finger on its column; while it moves, the button of that direction stops it.
 
+A white lamp that can be warm or cool has a slider for it on its page, in steps of 50 K from the
+warmest to the coolest it can do, with − and + and three places to jump to. The lamp follows the
+finger. A list of `presets` of your own takes its place.
+
 The color of a swatch is only drawn; what is sent is the preset's `effect`, `rgb_color`,
 `color_temp_kelvin` or `brightness_pct`, as with any light preset.
 

@@ -13,6 +13,7 @@ import '../l10n/strings.dart';
 import 'env.dart';
 import 'light_capabilities.dart';
 import 'light_controls.dart';
+import 'light_temperature.dart';
 
 /// The same capability-aware light dialog from either a light or switch card.
 class LightSheet extends StatefulWidget {
@@ -71,7 +72,15 @@ class _LightSheetState extends State<LightSheet> with EchoMixin {
         active: on,
         enabled: caps.available,
         step: widget.config.numOr('step', 5),
-        detail: swatches.isEmpty ? null : _colours(s, on, swatches),
+        detail: swatches.isNotEmpty
+            ? _colours(s, on, swatches)
+            : caps.brightness && widget.config.boolOr('temperature_slider', false)
+            ? LightTemperature(
+                controls: controls,
+                state: s,
+                echoMs: widget.config.intOr('echo_ms', 1500),
+              )
+            : null,
         actions: [
           for (final p in controls.presets(tr).take(3))
             SheetAction(

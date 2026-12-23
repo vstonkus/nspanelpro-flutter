@@ -309,20 +309,12 @@ class _SheetState extends State<ControlSheet> {
     ),
   );
 
-  Widget _number() => FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: Alignment.centerLeft,
-    child: Text(
-      widget.format?.call(_v) ?? '${(_v * 100).round()}%',
-      style: const TextStyle(
-        color: Ns.text,
-        fontSize: 68,
-        height: 1,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -1.5,
-        fontFeatures: Ns.tabular,
-      ),
-    ),
+  Widget _number() =>
+      SheetNumber(widget.format?.call(_v) ?? '${(_v * 100).round()}%');
+
+  Widget _stepper() => SheetStepper(
+    onLess: () => _stepBy(-widget.step),
+    onMore: () => _stepBy(widget.step),
   );
 
   Widget _detailBody(Widget detail) => AbsorbPointer(
@@ -371,41 +363,6 @@ class _SheetState extends State<ControlSheet> {
     onDragging: (d) => _dragging = d,
     onInput: _set,
     onCommit: (v) => _set(v, commit: true),
-  );
-
-  /// − and + as one segmented pill.
-  Widget _stepper() => Container(
-    decoration: BoxDecoration(
-      color: Ns.surface2,
-      borderRadius: BorderRadius.circular(36),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: _Tap(
-            semantics: 'decrease',
-            onTap: () => _stepBy(-widget.step),
-            child: const Center(
-              child: Icon(Icons.remove, color: Ns.text, size: 36),
-            ),
-          ),
-        ),
-        Container(
-          width: 1.5,
-          height: 32,
-          color: Ns.text.withValues(alpha: .12),
-        ),
-        Expanded(
-          child: _Tap(
-            semantics: 'increase',
-            onTap: () => _stepBy(widget.step),
-            child: const Center(
-              child: Icon(Icons.add, color: Ns.text, size: 36),
-            ),
-          ),
-        ),
-      ],
-    ),
   );
 
   /// Up to three as full-width rows; four as a 2x2 of tiles.
@@ -819,6 +776,79 @@ class _Tap extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Opacity(opacity: onTap == null ? .35 : 1, child: child),
+    ),
+  );
+}
+
+/// The number a slider stands at, as large as its place allows.
+class SheetNumber extends StatelessWidget {
+  const SheetNumber(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Text(
+      text,
+      style: const TextStyle(
+        color: Ns.text,
+        fontSize: 68,
+        height: 1,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -1.5,
+        fontFeatures: Ns.tabular,
+      ),
+    ),
+  );
+}
+
+/// − and + as one segmented pill.
+class SheetStepper extends StatelessWidget {
+  const SheetStepper({
+    super.key,
+    required this.onLess,
+    required this.onMore,
+    this.less = 'decrease',
+    this.more = 'increase',
+  });
+  final VoidCallback? onLess, onMore;
+
+  /// Read out, not drawn.
+  final String less, more;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: Ns.surface2,
+      borderRadius: BorderRadius.circular(36),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: _Tap(
+            semantics: less,
+            onTap: onLess,
+            child: const Center(
+              child: Icon(Icons.remove, color: Ns.text, size: 36),
+            ),
+          ),
+        ),
+        Container(
+          width: 1.5,
+          height: 32,
+          color: Ns.text.withValues(alpha: .12),
+        ),
+        Expanded(
+          child: _Tap(
+            semantics: more,
+            onTap: onMore,
+            child: const Center(
+              child: Icon(Icons.add, color: Ns.text, size: 36),
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }

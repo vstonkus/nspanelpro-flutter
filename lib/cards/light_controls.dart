@@ -62,26 +62,42 @@ class LightControls {
   }
 
   /// The config for the lamp's page. White lights that can be warm or cool
-  /// get those there, inside what the lamp can do; the others keep the three
-  /// levels.
+  /// get those there, inside what the lamp can do, and a slider between them
+  /// when it says how warm it is; the others keep the three levels.
   CardConfig sheetConfig(Strings tr) {
-    final s = current;
-    if (c['presets'] is List || !capabilities.temperature) return c;
-    final lo = s?.numAttr('min_color_temp_kelvin') ?? 2700;
-    final hi = s?.numAttr('max_color_temp_kelvin') ?? 6500;
+    final caps = capabilities;
+    if (c['presets'] is List || !caps.temperature) return c;
     CardConfig at(String name, double k) => {
       'name': name,
       'icon': 'mdi:thermometer',
-      'color_temp_kelvin': k.clamp(lo, hi).round(),
+      'color_temp_kelvin': kelvin(k),
     };
     return {
       ...c,
+      'temperature_slider': caps.modes.contains('color_temp'),
       'presets': [
         at(tr.lightWarm, 2700),
         at(tr.lightNeutral, 4000),
         at(tr.lightCool, 6500),
       ],
     };
+  }
+
+  /// What the slider rounds to, and one press beside it.
+  static const kelvinStep = 50;
+
+  /// The warmest and the coolest this lamp can be.
+  ({double lo, double hi}) get kelvinRange {
+    final s = current;
+    final lo = s?.numAttr('min_color_temp_kelvin')?.toDouble() ?? 2700;
+    final hi = s?.numAttr('max_color_temp_kelvin')?.toDouble() ?? 6500;
+    return (lo: lo, hi: hi > lo ? hi : lo + 1);
+  }
+
+  /// To the nearest step, and inside what the lamp can do.
+  int kelvin(double k) {
+    final (:lo, :hi) = kelvinRange;
+    return ((k / kelvinStep).round() * kelvinStep).clamp(lo.ceil(), hi.floor());
   }
 
   Future<void> call(String service, [Map<String, dynamic>? data]) async {

@@ -24,6 +24,14 @@ final _states = {
   'light.table': st('light.table', 'off', {
     'supported_color_modes': ['brightness'],
   }),
+  'light.white': st('light.white', 'on', {
+    'brightness': 77,
+    'supported_color_modes': ['color_temp'],
+    'color_mode': 'color_temp',
+    'color_temp_kelvin': 4000,
+    'min_color_temp_kelvin': 2400,
+    'max_color_temp_kelvin': 5500,
+  }),
   'light.fire': st('light.fire', 'on', {
     'brightness': 255,
     'supported_color_modes': ['rgb'],
@@ -238,6 +246,105 @@ void main() {
     final (service, data) = _calls(fake).single;
     expect(service, 'light.turn_on');
     expect(data, {'effect': 'Red'});
+  });
+
+  group('how warm a white lamp is', () {
+    Finder slider() => find.byKey(const ValueKey('temperature'));
+    Future<FakeHa> open(
+      WidgetTester t, [
+      Map<String, Map<String, dynamic>> changed = const {},
+    ]) async {
+      final (fake, env) = await _env(changed);
+      const lights = [
+        {'entity': 'light.white', 'name': 'White'},
+      ];
+      await _show(
+        t,
+        buildCard({
+          ..._room,
+          'rows': [
+            {'lights': lights},
+          ],
+        }, env),
+      );
+      await t.longPress(find.text('White'));
+      await t.pumpAndSettle();
+      return fake;
+    }
+
+    List<int> sent(FakeHa fake) => [
+      for (final (_, data) in _calls(fake)) data['color_temp_kelvin'] as int,
+    ];
+
+    testWidgets('− and + go by 50 K, press after press', (t) async {
+      final fake = await open(t);
+      expect(find.text('4000 K'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('cooler'));
+      await t.pump();
+      await t.tap(find.bySemanticsLabel('cooler'));
+      await t.pump();
+      expect(find.text('4100 K'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('warmer'));
+      await t.pump(const Duration(seconds: 3));
+      expect(sent(fake), [4050, 4100, 4050]);
+    });
+
+    testWidgets('the lamp follows a drag, paced, and ends under the finger', (
+      t,
+    ) async {
+      final fake = await open(t);
+      final g = await t.startGesture(t.getCenter(slider()));
+      for (var i = 0; i < 40; i++) {
+        await g.moveBy(const Offset(-2, 0));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      expect(sent(fake).length, inInclusiveRange(2, 4));
+      await g.up();
+      await t.pump(const Duration(seconds: 3));
+      final all = sent(fake);
+      expect(all.every((k) => k % 50 == 0), isTrue);
+      expect(all, [...all]..sort((a, b) => b - a));
+      expect(all.last, inInclusiveRange(2800, 3300));
+    });
+
+    testWidgets('its ends are the ends of the lamp', (t) async {
+      final fake = await open(t);
+      final r = t.getRect(slider());
+      await t.tapAt(r.centerLeft + const Offset(3, 0));
+      await t.pump(const Duration(seconds: 3));
+      await t.tapAt(r.centerRight - const Offset(3, 0));
+      await t.pump(const Duration(seconds: 3));
+      expect(sent(fake), [2400, 5500]);
+    });
+
+    testWidgets('unknown while it is off; a touch turns it on there', (t) async {
+      final fake = await open(t, {
+        'light.white': st('light.white', 'off', {
+          'supported_color_modes': ['color_temp'],
+          'min_color_temp_kelvin': 2400,
+          'max_color_temp_kelvin': 5500,
+        }),
+      });
+      expect(find.text('—'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('cooler'));
+      await t.pump(const Duration(seconds: 1));
+      expect(fake.calls, isEmpty);
+      await t.tapAt(t.getCenter(slider()));
+      await t.pump(const Duration(seconds: 3));
+      expect(sent(fake), [3950]);
+    });
+
+    testWidgets('a place to jump to moves the slider with it', (t) async {
+      final fake = await open(t);
+      await t.tap(find.bySemanticsLabel('cooler'));
+      await t.pump();
+      await t.tap(find.text('Warm'));
+      await t.pump();
+      expect(find.text('2700 K'), findsOneWidget);
+      await t.pump(const Duration(seconds: 3));
+      expect(sent(fake), [4050, 2700]);
+      expect(find.byType(ControlSheet), findsOneWidget);
+    });
   });
 
   group('the air conditioner', () {

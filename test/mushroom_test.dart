@@ -336,6 +336,8 @@ void main() {
     await tester.pumpAndSettle();
     // inside what this lamp can do
     expect(fake.calls, ['light.turn_on {"entity_id":"light.three","color_temp_kelvin":3000}']);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
     await tester.longPress(find.text('one'));
     await tester.pumpAndSettle();
     expect(find.text('Warm'), findsNothing);
