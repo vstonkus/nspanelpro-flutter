@@ -351,6 +351,43 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('two modes: a button for each, and a tap does not guess', (tester) async {
+    final card = {
+      'type': 'custom:layout-card',
+      'cards': [
+        {
+          'type': 'custom:mushroom-climate-card',
+          'entity': 'climate.ac',
+          'name': 'KONDICIONIERIUS',
+          'hvac_modes': ['heat', 'cool'],
+          'show_temperature_control': true,
+        },
+      ],
+    };
+    final fake = await mount(tester, card: card);
+    // a tap while it is off asks which one instead of starting to heat
+    await tester.tap(find.text('KONDICIONIERIUS'));
+    await tester.pumpAndSettle();
+    expect(fake.calls, isEmpty);
+    expect(find.byType(ControlSheet), findsOneWidget);
+    await tester.tapAt(const Offset(430, 50));
+    await tester.pumpAndSettle();
+    await tester.tap(button('KONDICIONIERIUS', 'Cool'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('KONDICIONIERIUS', 'Heat'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('KONDICIONIERIUS', 'Heat'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('KONDICIONIERIUS', 'Cool'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('KONDICIONIERIUS'));
+    await tester.pumpAndSettle();
+    expect([for (final c in fake.calls) RegExp('"hvac_mode":"(.*?)"').firstMatch(c)?[1]], [
+      'cool', 'heat', 'off', 'cool', 'off',
+    ]);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('a mode the device never took goes back', (tester) async {
     final fake = await mount(tester);
     fake.states.remove('climate.ac');

@@ -264,15 +264,24 @@ class _Climate extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// On is the first mode the card was given. HA's own `climate.toggle`
-  /// would pick one by itself, heating included.
-  void toggle() {
+  /// On is the one mode the card was given. HA's own `climate.toggle` would
+  /// pick one by itself, heating included. With more to choose from it is not
+  /// the panel's guess either: false, and nothing was sent.
+  bool toggle() {
     final s = _state;
-    if (s == null || s.isBroken) return;
-    if (modeOf(s) != 'off') return setMode('off');
-    final on = modes(s).firstOrNull;
-    if (on != null) setMode(on);
+    if (s == null || s.isBroken) return true;
+    if (modeOf(s) != 'off') {
+      setMode('off');
+      return true;
+    }
+    final on = modes(s);
+    if (on.length != 1) return false;
+    setMode(on.single);
+    return true;
   }
+
+  /// A mode's own button: that mode, or off when it is running already.
+  void press(String mode) => setMode(modeOf(_state) == mode ? 'off' : mode);
 
   void nextFan() {
     final s = _state;
@@ -336,7 +345,8 @@ class _Climate extends ChangeNotifier {
   }
 }
 
-/// `custom:mushroom-climate-card`: minus, setpoint, plus, and a power button.
+/// `custom:mushroom-climate-card`: minus, setpoint, plus, and a power button;
+/// a card with two modes has a button for each instead, lit while it runs.
 class MushroomClimate extends StatefulWidget {
   const MushroomClimate({super.key, required this.config, required this.env});
   final CardConfig config;
@@ -362,6 +372,10 @@ class _MushroomClimateState extends State<MushroomClimate> {
     (_) => _ClimateSheet(_climate),
   );
 
+  void _toggle() {
+    if (!_climate.toggle()) _details();
+  }
+
   @override
   Widget build(BuildContext context) {
     final tr = L.of(context), c = widget.config, climate = _climate;
@@ -373,6 +387,7 @@ class _MushroomClimateState extends State<MushroomClimate> {
         final broken = s == null || s.isBroken;
         final mode = climate.modeOf(s);
         final color = _modeColor(mode);
+        final own = climate.modes(s);
         final collapsed = mode == 'off' && c.boolOr('collapsible_controls', false);
         return MushroomCard(
           icon: mdi(c.str('icon') ?? s?.attr<String>('icon'), MdiIcons.thermostat),
@@ -386,27 +401,39 @@ class _MushroomClimateState extends State<MushroomClimate> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (c.boolOr('show_temperature_control', false)) ...[
-                      Expanded(child: _stepper(s)),
+                      Expanded(child: _stepper(s, tight: own.length == 2)),
                       const SizedBox(width: 8),
                     ] else
                       const Spacer(),
-                    MushroomButton(
-                      icon: MdiIcons.power,
-                      label: mode == 'off' ? tr.turnOn : tr.turnOff,
-                      color: color,
-                      width: 52,
-                      onTap: climate.toggle,
-                    ),
+                    if (own.length == 2)
+                      for (final (i, m) in own.indexed) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        MushroomButton(
+                          icon: mdi(_modeIcons[m]),
+                          label: tr.hvacMode(m) ?? tr.state(m),
+                          color: m == mode ? _modeColor(m) : null,
+                          width: 46,
+                          onTap: () => climate.press(m),
+                        ),
+                      ]
+                    else
+                      MushroomButton(
+                        icon: MdiIcons.power,
+                        label: mode == 'off' ? tr.turnOn : tr.turnOff,
+                        color: color,
+                        width: 52,
+                        onTap: _toggle,
+                      ),
                   ],
                 ),
-          onTap: _action(c, 'tap_action', 'toggle', toggle: climate.toggle, details: _details),
-          onHold: _action(c, 'hold_action', 'more-info', toggle: climate.toggle, details: _details),
+          onTap: _action(c, 'tap_action', 'toggle', toggle: _toggle, details: _details),
+          onHold: _action(c, 'hold_action', 'more-info', toggle: _toggle, details: _details),
         );
       },
     );
   }
 
-  Widget _stepper(HaState s) {
+  Widget _stepper(HaState s, {required bool tight}) {
     final t = _climate.targetOf(s), by = _climate.step(s);
     Widget half(IconData icon, String label, double d, Alignment at) => Expanded(
       child: MushroomPress(
@@ -415,7 +442,7 @@ class _MushroomClimateState extends State<MushroomClimate> {
         child: Align(
           alignment: at,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.symmetric(horizontal: tight ? 5 : 12),
             child: Icon(icon, size: 24, color: Ns.text),
           ),
         ),
