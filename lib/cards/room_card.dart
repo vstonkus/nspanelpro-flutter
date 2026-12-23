@@ -18,6 +18,7 @@ import 'climate_control.dart';
 import 'climate_page.dart';
 import 'echo.dart';
 import 'env.dart';
+import 'forecast_page.dart';
 import 'light_capabilities.dart';
 import 'light_controls.dart';
 import 'light_sheet.dart';
@@ -193,7 +194,7 @@ class _RoomHeaderState extends State<RoomHeader> {
             final outside = weather?.numAttr('temperature');
             final temp = value('temperature'), wet = value('humidity');
             // the clock keeps its size, whatever a sensor has to say
-            return ConstrainedBox(
+            final readings = ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 280),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -221,6 +222,24 @@ class _RoomHeaderState extends State<RoomHeader> {
                         '${fmt(outside, 0)}°',
                       ),
                   ],
+                ),
+              ),
+            );
+            if (weather == null) return readings;
+            return Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  openForecastPage(context, widget.env, weather.entityId);
+                },
+                // the readings alone can be narrower than a finger
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 110),
+                  height: 38,
+                  alignment: Alignment.centerRight,
+                  child: readings,
                 ),
               ),
             );

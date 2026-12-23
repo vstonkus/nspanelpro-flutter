@@ -239,6 +239,7 @@ integration does not say so.
 `custom:nspanel-room-card` is one room on one screen, native only. On top the clock, the date,
 the room's temperature and humidity and the weather outside; under it rows of lights, and a
 button for each air conditioner or ventilation unit. Alone on a page it fills the screen.
+With `weather`, a tap on the temperatures opens the forecast for the coming days.
 
 ```yaml
 type: custom:nspanel-room-card

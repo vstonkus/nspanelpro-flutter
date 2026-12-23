@@ -519,6 +519,54 @@ void main() {
     });
   });
 
+  testWidgets('a press on the temperature opens the coming days', (t) async {
+    final (fake, env) = await _env();
+    final now = DateTime.now();
+    fake.forecast = [
+      for (var i = 0; i < 6; i++)
+        {
+          'datetime': DateTime(
+            now.year,
+            now.month,
+            now.day + i,
+            12,
+          ).toUtc().toIso8601String(),
+          'condition': 'rainy',
+          'temperature': 11 + i,
+          'templow': -i,
+          'precipitation_probability': i == 0 ? 43 : 0,
+          'precipitation': 0,
+        },
+    ];
+    await _show(
+      t,
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: buildCard({
+          'type': 'custom:nspanel-room-card',
+          'weather': 'weather.w',
+          'rows': _room['rows'],
+        }, env),
+      ),
+    );
+    // beside the short reading, still inside its press area
+    await t.tapAt(t.getCenter(find.text('5°')) - const Offset(60, 0));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 200));
+    await t.pump();
+    expect(find.text(Strings.en.calToday), findsOneWidget);
+    for (var i = 0; i < 6; i++) {
+      expect(find.text('${11 + i}°'), findsOneWidget);
+    }
+    expect(find.text('43%'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.tap(find.byIcon(Icons.close));
+    await t.pumpAndSettle();
+    expect(find.text(Strings.en.calToday), findsNothing);
+    expect(fake.calls, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
   group('style: week', () {
     final config = ScreensaverConfig.fromMap(const {
       'after': 30,
