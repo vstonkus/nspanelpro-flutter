@@ -28,6 +28,10 @@ Components marked 🧪 are finished but not in `main` yet.
 <td align="center" valign="top"><img src="entrance-closed.png" width="260" alt="Everything shut"><br>Everything shut 🧪</td>
 <td align="center" valign="top"><img src="garage.png" width="260" alt="Tap the garage: door, half open, vent, light"><br>Tap the garage: door, half open, vent, light 🧪</td>
 </tr>
+<tr>
+<td align="center" valign="top"><img src="drive-out.png" width="260" alt="In the garage: large buttons, light on its sensor"><br>In the garage: large buttons, light on its sensor 🧪</td>
+<td align="center" valign="top"><img src="drive-out-by-hand.png" width="260" alt="Light by hand: the sensor is off"><br>Light by hand: the sensor is off 🧪</td>
+</tr>
 </table>
 
 ## Weather, clock and screensaver

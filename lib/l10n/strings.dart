@@ -184,6 +184,11 @@ class Strings {
 
   String get noConnection =>
       _t('No connection', 'Geen verbinding', 'Keine Verbindung', 'Nėra ryšio');
+  // a light run by a motion sensor, or by hand
+  String get lightAuto =>
+      _t('Automatic', 'Automatisch', 'Automatisch', 'Automatinė');
+  String get lightOn => _t('On', 'Aan', 'An', 'Dega');
+  String get lightOff => _t('Off', 'Uit', 'Aus', 'Nedega');
   String get allClosed =>
       _t('All closed', 'Alles dicht', 'Alles geschlossen', 'Viskas uždaryta');
   String openCount(int n) => _t('Open: $n', 'Open: $n', 'Offen: $n', 'Atidaryta: $n');

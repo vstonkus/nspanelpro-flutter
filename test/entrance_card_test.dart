@@ -66,9 +66,30 @@ const _card = {
   ],
 };
 
+// the garage's own panel
+final _garagePanel = {
+  ..._card,
+  'big': true,
+  'both': {'entity': 'script.drive_out', 'name': 'Open both'},
+  'light_mode': {
+    'entity': 'light.porch',
+    'automation': 'automation.motion',
+    'auto': 'script.auto_light',
+  },
+};
+
+Map<String, dynamic> _light(String automation, String light) => {
+  'script.drive_out': st('script.drive_out', 'off', {}),
+  'automation.motion': st('automation.motion', automation, {}),
+  'light.porch': st('light.porch', light, {
+    'supported_color_modes': ['brightness'],
+  }),
+};
+
 Future<FakeHa> _mount(
   WidgetTester t, [
   Map<String, dynamic> changed = const {},
+  Map<String, dynamic> card = _card,
 ]) async {
   // a copy: the fake writes what it is told into its states
   final fake = FakeHa({
@@ -101,7 +122,7 @@ Future<FakeHa> _mount(
         home: Material(
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: buildCard(_card, env),
+            child: buildCard(card, env),
           ),
         ),
       ),
@@ -212,5 +233,86 @@ void main() {
     await t.tap(find.text('Half'));
     await t.pump(const Duration(seconds: 3));
     expect(_calls(fake), [('button.press', 'button.half')]);
+  });
+
+  testWidgets('the garage panel: one press is one command', (t) async {
+    final fake = await _mount(t, _light('on', 'off'), _garagePanel);
+    for (final (button, call) in [
+      (_key('open_cover'), ('cover.open_cover', 'cover.garage')),
+      (_key('stop_cover'), ('cover.stop_cover', 'cover.garage')),
+      (_key('close_cover'), ('cover.close_cover', 'cover.garage')),
+      (find.text('Open both'), ('script.drive_out', 'null')),
+      (find.text('Drive'), ('script.gate', 'null')),
+      (find.text('Walk'), ('script.walk', 'null')),
+      (find.text('Leaving'), ('script.leaving', 'null')),
+    ]) {
+      final before = fake.calls.length;
+      await t.tap(button);
+      await t.pump(const Duration(seconds: 3));
+      expect(_calls(fake).skip(before), [call]);
+    }
+  });
+
+  testWidgets(
+    'light by hand stops the sensor first, automatic asks its script',
+    (t) async {
+      const off = ('automation.turn_off', 'automation.motion');
+      for (final (label, calls) in [
+        (Strings.en.lightOn, [off, ('light.turn_on', 'light.porch')]),
+        (Strings.en.lightOff, [off, ('light.turn_off', 'light.porch')]),
+        (Strings.en.lightAuto, [('script.turn_on', 'script.auto_light')]),
+      ]) {
+        final fake = await _mount(t, _light('on', 'on'), _garagePanel);
+        await t.tap(find.text(label).last);
+        await t.pump(const Duration(seconds: 3));
+        expect(_calls(fake), calls);
+      }
+    },
+  );
+
+  testWidgets('the light shows who runs it, and nothing when unknown', (
+    t,
+  ) async {
+    Color ground(String label) {
+      final box = t.widget<Container>(
+        find
+            .ancestor(
+              of: find.text(label).last,
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      return (box.decoration! as BoxDecoration).color!;
+    }
+
+    final labels = [
+      Strings.en.lightAuto,
+      Strings.en.lightOn,
+      Strings.en.lightOff,
+    ];
+    for (final (automation, light, shown) in [
+      ('on', 'on', 0),
+      ('on', 'off', 0),
+      ('off', 'on', 1),
+      ('off', 'off', 2),
+      ('unavailable', 'on', null),
+    ]) {
+      final fake = await _mount(t, _light(automation, light), _garagePanel);
+      await t.pumpAndSettle();
+      final idle = ground(Strings.en.coverStop);
+      expect(
+        [
+          for (final (i, l) in labels.indexed)
+            if (ground(l) != idle) i,
+        ],
+        [?shown],
+        reason: '$automation $light',
+      );
+      if (shown == null) {
+        await t.tap(find.text(Strings.en.lightOff).last);
+        await t.pump(const Duration(seconds: 1));
+        expect(fake.calls, isEmpty);
+      }
+    }
   });
 }

@@ -31,24 +31,80 @@ class EntranceCard extends StatelessWidget {
     final lights = config.maps('lights').take(4).toList();
     final openings = config.maps('openings').take(6).toList();
     final alone = config['height'] is! num;
-    final buttons = [
-      if (garage != null)
-        Expanded(
-          child: _GarageButtons(config: garage, env: env),
-        ),
-      if (gate != null)
-        Expanded(
-          child: _row([
-            for (final b in gate.maps('buttons').take(3))
-              _GateButton(config: b, env: env, left: _slidesLeft(gate)),
-          ]),
-        ),
+    final lightMode = _part(config, 'light_mode');
+    final gateButtons = [
+      for (final b in gate?.maps('buttons').take(3) ?? const <CardConfig>[])
+        (b, _slidesLeft(gate!)),
     ];
-    final last = [
-      if (mode != null) (1, _ModeTile(config: mode, env: env)),
-      if (leave != null) (1, _LeaveTile(config: leave, env: env)),
-      if (openings.isNotEmpty) (2, _Openings(items: openings, env: env)),
+    Widget gateButton((CardConfig, bool) b, {bool big = false}) =>
+        _GateButton(config: b.$1, env: env, left: b.$2, big: big);
+    final modeTile = mode == null ? null : _ModeTile(config: mode, env: env);
+    final leaveTile = leave == null
+        ? null
+        : _LeaveTile(config: leave, env: env);
+    final lightRow = [
+      if (lightMode != null)
+        (3, _LightMode(config: lightMode, env: env))
+      else
+        for (final l in lights)
+          (
+            1,
+            RoomLight(
+              key: ValueKey(l['entity']),
+              config: l,
+              env: env,
+              dims: l.boolOr('dim', true),
+              narrow: lights.length > 3,
+            ),
+          ),
     ];
+    final both = _part(config, 'both');
+    final List<(int, List<(int, Widget)>)> rows = config.boolOr('big', false)
+        ? [
+            (
+              104,
+              [
+                if (garage != null)
+                  (1, _DoorButton.open(config: garage, env: env, big: true)),
+                if (both != null) (1, _BothButton(config: both, env: env)),
+                if (gateButtons.isNotEmpty)
+                  (1, gateButton(gateButtons.first, big: true)),
+              ],
+            ),
+            (
+              70,
+              [
+                if (garage != null) ...[
+                  (1, _DoorButton.stop(config: garage, env: env)),
+                  (1, _DoorButton.close(config: garage, env: env)),
+                ],
+                if (modeTile != null) (1, modeTile),
+                for (final b in gateButtons.skip(1)) (1, gateButton(b)),
+              ],
+            ),
+            (72, [...lightRow, if (leaveTile != null) (1, leaveTile)]),
+          ]
+        : [
+            (
+              72,
+              [
+                if (garage != null)
+                  (1, _GarageButtons(config: garage, env: env)),
+                if (gateButtons.isNotEmpty)
+                  (1, _row([for (final b in gateButtons) gateButton(b)])),
+              ],
+            ),
+            (98, lightRow),
+            (
+              76,
+              [
+                if (modeTile != null) (1, modeTile),
+                if (leaveTile != null) (1, leaveTile),
+                if (openings.isNotEmpty)
+                  (2, _Openings(items: openings, env: env)),
+              ],
+            ),
+          ];
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -63,45 +119,20 @@ class EntranceCard extends StatelessWidget {
             bleed: alone ? Ns.gap : 0,
           ),
         ),
-        if (buttons.isNotEmpty) ...[
-          const SizedBox(height: _gap),
-          Expanded(
-            flex: 72,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: _spaced(buttons),
+        for (final (height, tiles) in rows)
+          if (tiles.isNotEmpty) ...[
+            const SizedBox(height: _gap),
+            Expanded(
+              flex: height,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _spaced([
+                  for (final (flex, tile) in tiles)
+                    Expanded(flex: flex, child: tile),
+                ]),
+              ),
             ),
-          ),
-        ],
-        if (lights.isNotEmpty) ...[
-          const SizedBox(height: _gap),
-          Expanded(
-            flex: 98,
-            child: _row([
-              for (final l in lights)
-                RoomLight(
-                  key: ValueKey(l['entity']),
-                  config: l,
-                  env: env,
-                  dims: l.boolOr('dim', true),
-                  narrow: lights.length > 3,
-                ),
-            ]),
-          ),
-        ],
-        if (last.isNotEmpty) ...[
-          const SizedBox(height: _gap),
-          Expanded(
-            flex: 76,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: _spaced([
-                for (final (flex, tile) in last)
-                  Expanded(flex: flex, child: tile),
-              ]),
-            ),
-          ),
-        ],
+          ],
       ],
     );
     // measured for one screen, as the room card
@@ -432,6 +463,8 @@ class _Press extends StatefulWidget {
     this.iconColor,
     this.note,
     this.iconSize = 28,
+    this.labelSize = 15.5,
+    this.selectedColor = entranceWarn,
   });
   final IconData icon;
   final String label;
@@ -442,7 +475,8 @@ class _Press extends StatefulWidget {
   final Color color;
   final Color? iconColor;
   final String? note;
-  final double iconSize;
+  final double iconSize, labelSize;
+  final Color selectedColor;
 
   @override
   State<_Press> createState() => _PressState();
@@ -495,7 +529,7 @@ class _PressState extends State<_Press> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
             decoration: BoxDecoration(
-              color: widget.selected ? entranceWarn : widget.color,
+              color: widget.selected ? widget.selectedColor : widget.color,
               borderRadius: BorderRadius.circular(18),
             ),
             child: Center(
@@ -515,7 +549,7 @@ class _PressState extends State<_Press> {
                         word,
                         style: TextStyle(
                           color: fg,
-                          fontSize: 15.5,
+                          fontSize: widget.labelSize,
                           height: 1.15,
                           fontWeight: FontWeight.w700,
                         ),
@@ -559,6 +593,71 @@ Future<bool> _start(PanelEnv env, String entity) {
   };
 }
 
+/// One command to the garage door; orange while the door goes that way.
+class _DoorButton extends StatelessWidget {
+  const _DoorButton.open({
+    required this.config,
+    required this.env,
+    this.showLabel = true,
+    this.big = false,
+  }) : service = 'open_cover',
+       moving = 'opening';
+  const _DoorButton.stop({
+    required this.config,
+    required this.env,
+    this.showLabel = true,
+  }) : service = 'stop_cover',
+       moving = null,
+       big = false;
+  const _DoorButton.close({
+    required this.config,
+    required this.env,
+    this.showLabel = true,
+  }) : service = 'close_cover',
+       moving = 'closing',
+       big = false;
+  final String service;
+  final String? moving;
+  final CardConfig config;
+  final PanelEnv env;
+  final bool showLabel;
+
+  /// Large, and named after the door.
+  final bool big;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = L.of(context), id = config.str('entity') ?? '';
+    return ValueListenableBuilder<HaState?>(
+      valueListenable: env.states.listen(id),
+      builder: (_, s, _) => _Press(
+        key: ValueKey(service),
+        icon: switch (service) {
+          'open_cover' => MdiIcons.arrowUp,
+          'close_cover' => MdiIcons.arrowDown,
+          _ => MdiIcons.stop,
+        },
+        label: big
+            ? config.titleOr(friendlyName(s, id))
+            : switch (service) {
+                'open_cover' => tr.coverOpen,
+                'close_cover' => tr.coverClose,
+                _ => tr.coverStop,
+              },
+        showLabel: showLabel,
+        enabled: s != null && !s.isBroken,
+        selected: moving != null && s?.state == moving,
+        sayDone: false,
+        iconSize: big ? _bigIcon : 30,
+        labelSize: big ? _bigLabel : 15.5,
+        run: () => env.conn.callService('cover', service, {'entity_id': id}),
+      ),
+    );
+  }
+}
+
+const _bigIcon = 46.0, _bigLabel = 19.0;
+
 class _GarageButtons extends StatelessWidget {
   const _GarageButtons({
     required this.config,
@@ -573,56 +672,102 @@ class _GarageButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tr = L.of(context), id = config.str('entity') ?? '';
-    return ValueListenableBuilder<HaState?>(
-      valueListenable: env.states.listen(id),
-      builder: (_, s, _) {
-        final there = s != null && !s.isBroken;
-        Widget button(
+    final gap = SizedBox.square(dimension: page ? 9 : 7);
+    return Flex(
+      direction: page ? Axis.vertical : Axis.horizontal,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: _DoorButton.open(config: config, env: env, showLabel: page),
+        ),
+        gap,
+        Expanded(
+          child: _DoorButton.stop(config: config, env: env, showLabel: page),
+        ),
+        gap,
+        Expanded(
+          child: _DoorButton.close(config: config, env: env, showLabel: page),
+        ),
+      ],
+    );
+  }
+}
+
+/// A light a motion sensor runs, or a person: three positions, one press. By
+/// hand the automation is off, so nobody works in the dark after two minutes.
+class _LightMode extends StatelessWidget {
+  const _LightMode({required this.config, required this.env});
+  final CardConfig config;
+  final PanelEnv env;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = L.of(context);
+    final light = config.str('entity') ?? '';
+    final automation = config.str('automation') ?? '';
+    final script = config.str('auto');
+    Future<bool> automatic() => script == null
+        ? env.conn.callService('automation', 'turn_on', {
+            'entity_id': automation,
+          })
+        // turn_on does not wait: the script may run for minutes
+        : env.conn.callService('script', 'turn_on', {'entity_id': script});
+    // the automation first, or it could still switch the light off
+    Future<bool> byHand(String service) async =>
+        await env.conn.callService('automation', 'turn_off', {
+          'entity_id': automation,
+        }) &&
+        await env.conn.callService('light', service, {'entity_id': light});
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        env.states.listen(light),
+        env.states.listen(automation),
+      ]),
+      builder: (_, _) {
+        final l = env.states.get(light), a = env.states.get(automation);
+        final there = a != null && !a.isBroken;
+        final lit = l != null && !l.isBroken;
+        Widget part(
           IconData icon,
           String label,
-          String service, {
-          bool selected = false,
-        }) => Expanded(
-          child: _Press(
-            key: ValueKey(service),
-            icon: icon,
-            label: label,
-            showLabel: page,
-            enabled: there,
-            selected: selected,
-            sayDone: false,
-            iconSize: page ? 32 : 30,
-            run: () =>
-                env.conn.callService('cover', service, {'entity_id': id}),
-          ),
+          bool selected,
+          Color color,
+          Future<bool> Function() run, {
+          bool enabled = true,
+        }) => _Press(
+          icon: icon,
+          label: label,
+          enabled: there && enabled,
+          selected: there && selected,
+          selectedColor: color,
+          sayDone: false,
+          run: run,
         );
-        final all = [
-          button(
-            MdiIcons.arrowUp,
-            tr.coverOpen,
-            'open_cover',
-            selected: s?.state == 'opening',
+        return EntranceCard._row([
+          part(
+            MdiIcons.motionSensor,
+            tr.lightAuto,
+            there && a.isOn,
+            Ns.mint,
+            automatic,
           ),
-          SizedBox.square(dimension: page ? 9 : 7),
-          button(MdiIcons.stop, tr.coverStop, 'stop_cover'),
-          SizedBox.square(dimension: page ? 9 : 7),
-          button(
-            MdiIcons.arrowDown,
-            tr.coverClose,
-            'close_cover',
-            selected: s?.state == 'closing',
+          part(
+            MdiIcons.lightbulbOn,
+            tr.lightOn,
+            there && !a.isOn && lit && l.isOn,
+            entranceWarn,
+            () => byHand('turn_on'),
+            enabled: lit,
           ),
-        ];
-        return page
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: all,
-              )
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: all,
-              );
+          part(
+            MdiIcons.lightbulbOff,
+            tr.lightOff,
+            there && !a.isOn && lit && !l.isOn,
+            const Color(0xFFC9D1DA),
+            () => byHand('turn_off'),
+            enabled: lit,
+          ),
+        ]);
       },
     );
   }
@@ -636,9 +781,11 @@ class _Starter extends StatelessWidget {
     required this.icon,
     this.color = Ns.surface2,
     this.iconColor,
+    this.big = false,
   });
   final CardConfig config;
   final PanelEnv env;
+  final bool big;
   final IconData icon;
   final Color color;
   final Color? iconColor;
@@ -663,6 +810,8 @@ class _Starter extends StatelessWidget {
         sayDone: momentary,
         color: color,
         iconColor: iconColor,
+        iconSize: big ? _bigIcon : 28,
+        labelSize: big ? _bigLabel : 15.5,
         run: () => _start(env, id),
       ),
     );
@@ -674,16 +823,34 @@ class _GateButton extends StatelessWidget {
     required this.config,
     required this.env,
     required this.left,
+    this.big = false,
   });
   final CardConfig config;
   final PanelEnv env;
-  final bool left;
+  final bool left, big;
 
   @override
   Widget build(BuildContext context) => _Starter(
     config: config,
     env: env,
     icon: left ? MdiIcons.gateArrowLeft : MdiIcons.gateArrowRight,
+    big: big,
+  );
+}
+
+/// Garage and gate in one press, for driving out.
+class _BothButton extends StatelessWidget {
+  const _BothButton({required this.config, required this.env});
+  final CardConfig config;
+  final PanelEnv env;
+
+  @override
+  Widget build(BuildContext context) => _Starter(
+    config: config,
+    env: env,
+    icon: MdiIcons.carArrowRight,
+    color: const Color(0xFF1E4A6B),
+    big: true,
   );
 }
 

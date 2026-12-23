@@ -427,6 +427,24 @@ void main() {
             {'entity': 'binary_sensor.door', 'name': 'Vaiko 2 kambario durys'},
         ],
       },
+      'entrance, large buttons': {
+        'type': 'custom:nspanel-entrance-card',
+        'big': true,
+        'battery': 'sensor.t',
+        'garage': {'entity': 'cover.c', 'name': 'Garažas'},
+        'both': {'entity': 'script.s', 'name': 'Atidaryti abu'},
+        'gate': {
+          'entity': 'sensor.t',
+          'name': 'Vartai',
+          'buttons': [
+            {'entity': 'script.s', 'name': 'Vartai'},
+            {'entity': 'script.s', 'name': 'Pėstieji'},
+          ],
+        },
+        'light_mode': {'entity': 'light.l', 'automation': 'switch.sw'},
+        'mode': {'entity': 'switch.sw', 'name': 'Atviros durys'},
+        'leave': {'entity': 'script.s', 'name': 'Išvykstu'},
+      },
       'calendar': {
         'type': 'custom:nspanel-calendar-card',
         'height': 120,

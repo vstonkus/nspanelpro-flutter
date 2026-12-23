@@ -315,6 +315,18 @@ openings:                         # up to six; `on` is open
 **The garage and gate buttons act on a single press**, without asking. A button says whether
 Home Assistant took the command; what the door does is in the picture.
 
+With `big: true` the card is for the garage itself: opening the garage, both at once, and the
+gate are three large buttons. `lights` and `openings` are then left out.
+
+```yaml
+big: true
+both: { entity: script.drive_out, name: Open both }   # your script; it decides what is safe
+light_mode:                       # in place of `lights`: Automatic, On, Off
+  entity: light.garage
+  automation: automation.garage_motion   # On and Off turn it off first, then set the light
+  auto: script.garage_light_auto  # optional, run by Automatic; default turns the automation on
+```
+
 The alarm card is the one with a keypad: when the alarm wants a code, arming or disarming
 opens one full screen, and a refused code says so and clears. It rings the built-in
 `armed`, `disarmed` and `alarm` sounds as the state changes (`sounds: false` to stop it).

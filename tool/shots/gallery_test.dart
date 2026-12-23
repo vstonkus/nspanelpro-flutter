@@ -232,6 +232,9 @@ Map<String, Map<String, dynamic>> _house() {
     st('script.gate', 'off', {}),
     st('script.gate_walk', 'off', {}),
     st('script.leaving', 'off', {}),
+    st('script.drive_out', 'off', {}),
+    st('automation.motion', 'on', {}),
+    st('automation.motion_off', 'off', {}),
     st('button.garage_half', 'unknown', {}),
     st('button.garage_vent', 'unknown', {}),
     st('light.garage', 'off', {
@@ -351,6 +354,17 @@ Card _l(String id, String name, String icon) => {
   'entity': 'light.$id',
   'name': name,
   'icon': 'mdi:$icon',
+};
+
+// the garage's own panel: large buttons for driving out, a light with a sensor
+Card _driveOut({required bool auto}) => {
+  ..._entrance(shut: true),
+  'big': true,
+  'both': {'entity': 'script.drive_out', 'name': 'Open both'},
+  'light_mode': {
+    'entity': 'light.porch',
+    'automation': 'automation.motion${auto ? '' : '_off'}',
+  },
 };
 
 Card _entrance({required bool shut}) => _c('entrance', {
@@ -492,6 +506,8 @@ final _shots = <String, _Shot>{
   'entrance': _s(_entrance(shut: false)),
   'entrance-closed': _s(_entrance(shut: true)),
   'entrance-tall': _s(_entrance(shut: false), size: _tall),
+  'drive-out': _s(_driveOut(auto: true)),
+  'drive-out-by-hand': _s(_driveOut(auto: false)),
   'garage': _s(_entrance(shut: false), tap: ['Garage Opening 45%']),
   'mushroom': _s({
     'type': 'custom:layout-card',
