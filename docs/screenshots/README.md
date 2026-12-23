@@ -35,6 +35,19 @@ Components marked 🧪 are finished but not in `main` yet.
 </tr>
 </table>
 
+## Bathroom page
+
+<table>
+<tr>
+<td align="center" valign="top"><img src="bath.png" width="260" alt="Lights on their sensor, the vacuum needs a hand"><br>Lights on their sensor, the vacuum needs a hand 🧪</td>
+<td align="center" valign="top"><img src="bath-in-use.png" width="260" alt="Light by hand, stronger ventilation for a while"><br>Light by hand, stronger ventilation for a while 🧪</td>
+</tr>
+<tr>
+<td align="center" valign="top"><img src="vacuum.png" width="260" alt="Tap the vacuum: map, rooms, how to clean"><br>Tap the vacuum: map, rooms, how to clean 🧪</td>
+<td align="center" valign="top"><img src="vacuum-care.png" width="260" alt="Tap the wrench: what to clean or replace"><br>Tap the wrench: what to clean or replace 🧪</td>
+</tr>
+</table>
+
 ## Weather, clock and screensaver
 
 <table>
@@ -97,6 +110,13 @@ Components marked 🧪 are finished but not in `main` yet.
 <tr>
 <td align="center" valign="top"><img src="room-tall.png" width="260" alt="Room page"><br>Room page 🧪</td>
 <td align="center" valign="top"><img src="entrance-tall.png" width="260" alt="Entrance page"><br>Entrance page 🧪</td>
+<td align="center" valign="top"><img src="bath-tall.png" width="260" alt="Bathroom page"><br>Bathroom page 🧪</td>
 <td align="center" valign="top"><img src="weather-page-tall.png" width="260" alt="Weather"><br>Weather 🧪</td>
 </tr>
 </table>
+
+To draw them again after a change:
+
+```sh
+flutter test tool/shots/gallery_test.dart
+```
