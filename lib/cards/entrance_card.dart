@@ -383,10 +383,11 @@ class _Picture extends StatelessWidget {
             ),
           ),
         SizedBox(
-          height: 34,
+          height: 38,
           child: RoomHeader(
             config: config,
             env: env,
+            below: 4,
             trailing: config.str('battery') == null
                 ? null
                 : _Battery(entity: config.str('battery')!, env: env),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import 'theme.dart';
 
@@ -91,7 +92,7 @@ class _PanelPagerState extends State<PanelPager> {
             setState(() => _index = i);
             widget.onPage?.call(i);
           },
-          itemBuilder: (_, i) => Padding(
+          itemBuilder: (_, i) => PagePadding(
             padding: EdgeInsets.fromLTRB(
               Ns.gap,
               Ns.gap,
@@ -128,6 +129,35 @@ class _PanelPagerState extends State<PanelPager> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The page's margin. A finger on the strip above the cards presses what is
+/// right under it: the glass ends there, and a finger aimed at the top line
+/// often lands on the very edge.
+class PagePadding extends SingleChildRenderObjectWidget {
+  const PagePadding({super.key, required this.padding, super.child});
+  final EdgeInsets padding;
+
+  @override
+  RenderPadding createRenderObject(BuildContext context) =>
+      _RenderPagePadding(padding: padding);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderPadding render) =>
+      render.padding = padding;
+}
+
+class _RenderPagePadding extends RenderPadding {
+  _RenderPagePadding({required super.padding});
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final top = padding.resolve(TextDirection.ltr).top;
+    return super.hitTestChildren(
+      result,
+      position: position.dy < top ? Offset(position.dx, top) : position,
     );
   }
 }

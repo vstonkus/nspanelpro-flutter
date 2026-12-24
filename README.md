@@ -239,7 +239,7 @@ integration does not say so.
 `custom:nspanel-room-card` is one room on one screen, native only. On top the clock, the date,
 the room's temperature and humidity and the weather outside; under it rows of lights, and a
 button for each air conditioner or ventilation unit. Alone on a page it fills the screen.
-With `weather`, a tap on the temperatures opens the forecast for the coming days.
+With `weather`, a tap anywhere on that line opens the forecast for the coming days.
 
 ```yaml
 type: custom:nspanel-room-card
@@ -275,7 +275,9 @@ A light shows its name, and its brightness under it while it is on. `show_icon: 
 its icon out, and `text_size: 40` draws the name that large (17 by default) with the brightness
 in proportion; both go on a row or on a single light, as does `name_at: bottom`, which puts the
 name and the brightness large at the bottom left. `climate_height: 56` on the card makes the
-buttons at the bottom a narrow row, and leaves the rest to the lights. A damper is set with a finger on its
+buttons at the bottom a narrow row, and leaves the rest to the lights; `climate_text_size: 19`
+sets the size of their names (16.5 by default). `show_state: false` on the card leaves out the
+words on and off, of lights with `name_at: bottom` and of a climate button that is off. A damper is set with a finger on its
 column; while it moves, the button of that direction stops it.
 
 A white lamp that can be warm or cool has a slider for it on its page, in steps of 50 K from the

@@ -75,10 +75,9 @@ class BathCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          height: 38,
-          child: RoomHeader(config: config, env: env),
+          height: 38 + _gap,
+          child: RoomHeader(config: config, env: env, below: _gap),
         ),
-        const SizedBox(height: _gap),
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,

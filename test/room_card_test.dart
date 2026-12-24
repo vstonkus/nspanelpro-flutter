@@ -10,6 +10,7 @@ import 'package:nspanel_app/config/settings.dart';
 import 'package:nspanel_app/ha/connection.dart';
 import 'package:nspanel_app/ha/states.dart';
 import 'package:nspanel_app/l10n/strings.dart';
+import 'package:nspanel_app/ui/pager.dart';
 import 'package:nspanel_app/ui/saver_week.dart';
 import 'package:nspanel_app/ui/screensaver.dart';
 import 'package:nspanel_app/ui/sheet.dart';
@@ -519,6 +520,47 @@ void main() {
     });
   });
 
+  testWidgets('show_state: false leaves only names of what is off', (t) async {
+    final (_, env) = await _env({
+      'light.gone': st('light.gone', 'unavailable'),
+    });
+    await _show(
+      t,
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: buildCard({
+          ..._room,
+          'show_state': false,
+          'climate_height': 72,
+          'climate_text_size': 19,
+          'rows': [
+            {
+              'show_icon': false,
+              'name_at': 'bottom',
+              'text_size': 32,
+              'lights': [
+                {'entity': 'light.sofa', 'name': 'Sofa'},
+                {'entity': 'light.table', 'name': 'Table'},
+                {'entity': 'light.gone', 'name': 'Gone'},
+              ],
+            },
+          ],
+        }, env),
+      ),
+    );
+    expect(t.takeException(), isNull);
+    expect(find.text('Off'), findsNothing);
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text(Strings.en.unavailable), findsOneWidget);
+    expect(find.textContaining('21'), findsOneWidget);
+    // a lit light's name stays level with the others
+    expect(
+      t.getRect(find.text('Sofa')).bottom,
+      t.getRect(find.text('Table')).bottom,
+    );
+    expect(t.widget<Text>(find.text('AC')).style!.fontSize, 19);
+  });
+
   testWidgets('names at the bottom left, and a low row of climate', (t) async {
     final (_, env) = await _env();
     await _show(
@@ -583,20 +625,31 @@ void main() {
     ];
     await _show(
       t,
-      Padding(
-        padding: const EdgeInsets.all(12),
-        child: buildCard({
-          'type': 'custom:nspanel-room-card',
-          'weather': 'weather.w',
-          'rows': _room['rows'],
-        }, env),
+      PanelPager(
+        pages: [
+          buildCard({
+            'type': 'custom:nspanel-room-card',
+            'weather': 'weather.w',
+            'rows': _room['rows'],
+          }, env),
+        ],
       ),
     );
-    // beside the short reading, still inside its press area
-    await t.tapAt(t.getCenter(find.text('5°')) - const Offset(60, 0));
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 200));
-    await t.pump();
+    Future<void> press(Offset at) async {
+      await t.tapAt(at);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 200));
+      await t.pump();
+    }
+
+    // the edge of the glass, the clock, and the gap above the lights
+    for (final at in const [Offset(400, 1), Offset(40, 30), Offset(240, 56)]) {
+      await press(at);
+      expect(find.byIcon(Icons.close), findsOneWidget, reason: '$at');
+      await t.tap(find.byIcon(Icons.close));
+      await t.pumpAndSettle();
+    }
+    await press(t.getCenter(find.text('5°')));
     expect(find.text(Strings.en.calToday), findsOneWidget);
     for (var i = 0; i < 6; i++) {
       expect(find.text('${11 + i}°'), findsOneWidget);

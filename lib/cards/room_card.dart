@@ -47,17 +47,19 @@ class RoomCard extends StatelessWidget {
           config: c,
           env: env,
           slim: slim != null && slim < 76,
+          says: c.boolOr('show_state', config.boolOr('show_state', true)),
+          textSize: (config['climate_text_size'] as num?)?.toDouble() ?? 16.5,
         ),
     ]);
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          height: _header,
-          child: RoomHeader(config: config, env: env),
+          height: _header + _gap,
+          child: RoomHeader(config: config, env: env, below: _gap),
         ),
-        for (final row in rows) ...[
-          const SizedBox(height: _gap),
+        for (final (i, row) in rows.indexed) ...[
+          if (i > 0) const SizedBox(height: _gap),
           Expanded(
             flex: 102,
             child: _row([
@@ -69,6 +71,10 @@ class RoomCard extends StatelessWidget {
                   dims: l.boolOr('dim', row.boolOr('dim', true)),
                   icon: l.boolOr('show_icon', row.boolOr('show_icon', true)),
                   low: (l.str('name_at') ?? row.str('name_at')) == 'bottom',
+                  says: l.boolOr(
+                    'show_state',
+                    row.boolOr('show_state', config.boolOr('show_state', true)),
+                  ),
                   textSize: ((l['text_size'] ?? row['text_size']) as num?)
                       ?.toDouble(),
                 ),
@@ -76,7 +82,7 @@ class RoomCard extends StatelessWidget {
           ),
         ],
         if (climate.isNotEmpty) ...[
-          const SizedBox(height: _gap),
+          if (rows.isNotEmpty) const SizedBox(height: _gap),
           if (slim != null)
             SizedBox(height: slim.toDouble().clamp(48, 200), child: air)
           else
@@ -131,15 +137,20 @@ class HeaderCard extends StatelessWidget {
   );
 }
 
+/// With `weather`, a press anywhere on the line opens the coming days.
 class RoomHeader extends StatefulWidget {
   const RoomHeader({
     super.key,
     required this.config,
     required this.env,
     this.trailing,
+    this.below = 0,
   });
   final CardConfig config;
   final PanelEnv env;
+
+  /// The gap under the line, which takes a press as well.
+  final double below;
 
   /// Behind the readings, at the right edge.
   final Widget? trailing;
@@ -180,7 +191,7 @@ class _RoomHeaderState extends State<RoomHeader> {
     final ids = [
       for (final k in ['temperature', 'humidity', 'weather']) ?c.str(k),
     ];
-    return Row(
+    final line = Row(
       children: [
         const SizedBox(width: 6),
         Text(
@@ -219,7 +230,7 @@ class _RoomHeaderState extends State<RoomHeader> {
             final outside = weather?.numAttr('temperature');
             final temp = value('temperature'), wet = value('humidity');
             // the clock keeps its size, whatever a sensor has to say
-            final readings = ConstrainedBox(
+            return ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 270),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -250,29 +261,29 @@ class _RoomHeaderState extends State<RoomHeader> {
                 ),
               ),
             );
-            if (weather == null) return readings;
-            return Semantics(
-              button: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  openForecastPage(context, widget.env, weather.entityId);
-                },
-                // the readings alone can be narrower than a finger
-                child: Container(
-                  constraints: const BoxConstraints(minWidth: 110),
-                  height: 38,
-                  alignment: Alignment.centerRight,
-                  child: readings,
-                ),
-              ),
-            );
           },
         ),
         ?widget.trailing,
         const SizedBox(width: 6),
       ],
+    );
+    final padded = Padding(
+      padding: EdgeInsets.only(bottom: widget.below),
+      child: line,
+    );
+    final weather = c.str('weather');
+    if (weather == null) return padded;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (states.get(weather) == null) return;
+          HapticFeedback.selectionClick();
+          openForecastPage(context, widget.env, weather);
+        },
+        child: padded,
+      ),
     );
   }
 
@@ -311,6 +322,7 @@ class RoomLight extends StatefulWidget {
     this.large = false,
     this.icon = true,
     this.low = false,
+    this.says = true,
     this.textSize,
   });
   final CardConfig config;
@@ -319,6 +331,10 @@ class RoomLight extends StatefulWidget {
 
   /// The name and the level at the bottom left, not in the middle.
   final bool low;
+
+  /// With [low]: the words on and off. Without them the level goes above the
+  /// name, which then has the bottom of the tile to itself.
+  final bool says;
 
   /// The name's size, on one line, with the level in proportion. Null: the
   /// usual small text.
@@ -452,7 +468,7 @@ class _RoomLightState extends State<RoomLight> with EchoMixin, LightTap {
                             ? tr.unavailable
                             : lit && caps.brightness
                             ? '${(level * 100).round()}%'
-                            : widget.low
+                            : widget.low && widget.says
                             ? (lit ? tr.on : tr.off)
                             : '',
                       ),
@@ -528,14 +544,20 @@ class _RoomLightState extends State<RoomLight> with EchoMixin, LightTap {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (widget.icon) sign,
-            Expanded(
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: _oneLine(title),
+            if (widget.says) ...[
+              Expanded(
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: _oneLine(title),
+                ),
               ),
-            ),
-            const SizedBox(height: 3),
-            level(note),
+              const SizedBox(height: 3),
+              level(note),
+            ] else ...[
+              const Spacer(),
+              if (note.isNotEmpty) level(note),
+              _oneLine(title),
+            ],
           ],
         ),
       );
@@ -595,10 +617,16 @@ class _RoomClimate extends StatefulWidget {
     required this.config,
     required this.env,
     required this.slim,
+    required this.says,
+    required this.textSize,
   });
   final CardConfig config;
   final PanelEnv env;
   final bool slim;
+
+  /// Whether one that is off says so; its grey icon does either way.
+  final bool says;
+  final double textSize;
 
   @override
   State<_RoomClimate> createState() => _RoomClimateState();
@@ -670,32 +698,34 @@ class _RoomClimateState extends State<_RoomClimate> {
                           c.titleOr(friendlyName(s, _climate.entity)),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: Ns.text,
-                            fontSize: 16.5,
+                            fontSize: widget.textSize,
                             height: 1.2,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 1),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            [
-                              climateDoing(_climate, s, tr),
-                              if (color != null && target != null)
-                                '${fmt(target, 1)}°',
-                            ].join(' · '),
-                            maxLines: 1,
-                            style: const TextStyle(
-                              color: Ns.muted,
-                              fontSize: 14.5,
-                              height: 1.2,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: Ns.tabular,
+                        if (widget.says || broken || color != null) ...[
+                          const SizedBox(height: 1),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              [
+                                climateDoing(_climate, s, tr),
+                                if (color != null && target != null)
+                                  '${fmt(target, 1)}°',
+                              ].join(' · '),
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: Ns.muted,
+                                fontSize: widget.textSize - 2,
+                                height: 1.2,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: Ns.tabular,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
