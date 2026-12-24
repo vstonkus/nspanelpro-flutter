@@ -11,6 +11,7 @@ import 'package:nspanel_app/ha/connection.dart';
 import 'package:nspanel_app/ha/states.dart';
 import 'package:nspanel_app/l10n/strings.dart';
 import 'package:nspanel_app/ui/pager.dart';
+import 'package:nspanel_app/ui/saver_scene.dart';
 import 'package:nspanel_app/ui/saver_week.dart';
 import 'package:nspanel_app/ui/screensaver.dart';
 import 'package:nspanel_app/ui/sheet.dart';
@@ -682,6 +683,48 @@ void main() {
       expect(c.week, isTrue);
       expect(c.boxes, hasLength(2));
       expect(c.weather, 'weather.w');
+    });
+
+    test('scene: up to and including its last day', () {
+      ScreensaverConfig of(Map<String, Object?> m) =>
+          ScreensaverConfig.fromMap({'style': 'week', ...m})
+              .withOverrides({'after': 60});
+      final c = of({'scene': 'christmas', 'scene_until': '2027-01-06'});
+      expect(c.sceneOn(DateTime(2027, 1, 6, 23, 59)), isTrue);
+      expect(c.sceneOn(DateTime(2027, 1, 7)), isFalse);
+      expect(of({'scene': 'christmas'}).sceneOn(DateTime(2030)), isTrue);
+      expect(of({'scene': 'beach'}).sceneOn(DateTime(2026)), isFalse);
+    });
+
+    testWidgets('scene: the clock in the snow, afterwards the usual screen', (
+      t,
+    ) async {
+      final (_, env) = await _env();
+      Future<void> show(String until) => t.pumpWidget(
+        MaterialApp(
+          home: Material(
+            child: SaverScene(
+              key: ValueKey(until),
+              config: ScreensaverConfig.fromMap({
+                'style': 'week',
+                'scene': 'christmas',
+                'scene_until': until,
+              }),
+              env: env,
+              after: const Text('usual'),
+            ),
+          ),
+        ),
+      );
+      await show('2999-01-06');
+      await t.pump(const Duration(seconds: 1));
+      expect(find.textContaining(':'), findsOneWidget);
+      expect(find.text('usual'), findsNothing);
+
+      await show('2020-01-06');
+      expect(find.text('usual'), findsOneWidget);
+      expect(find.textContaining(':'), findsNothing);
+      await t.pumpWidget(const SizedBox());
     });
 
     testWidgets('five days, the house, and any touch wakes', (t) async {

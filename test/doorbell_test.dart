@@ -361,6 +361,39 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('quiet: no chime while that entity is on, camera as ever', (
+    t,
+  ) async {
+    final bell = DoorbellConfig.parse({
+      'entity': 'binary_sensor.quiet_ring',
+      'camera': 'camera.door',
+      'name': 'Door',
+      'quiet': 'input_boolean.open_door',
+    })!;
+    for (final (mode, chimes) in [
+      ('on', false),
+      ('off', true),
+      ('unavailable', true),
+    ]) {
+      sounds.clear();
+      final bells = Doorbells(
+        states: states,
+        bells: [bell],
+        play: (sound) async => sounds.add(sound),
+        stopPlaying: () async {},
+      );
+      states.update(
+        bell.quiet,
+        HaState(entityId: bell.quiet, state: mode, attributes: const {}),
+      );
+      ring(bell);
+      await t.pump();
+      expect(sounds, chimes ? isNotEmpty : isEmpty, reason: mode);
+      expect(bells.showing.value, bell);
+      bells.dispose();
+    }
+  });
+
   test('sound: a name, a reference, or none', () {
     String? sound(Object? v) => DoorbellConfig.parse({
       'entity': 'binary_sensor.door',

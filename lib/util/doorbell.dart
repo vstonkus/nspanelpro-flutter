@@ -17,6 +17,7 @@ class DoorbellConfig {
     this.scriptName = '',
     this.scriptIcon = '',
     this.sound = _defaultSound,
+    this.quiet = '',
     this.show = const Duration(seconds: 30),
   });
 
@@ -41,6 +42,9 @@ class DoorbellConfig {
 
   /// What the panel plays on a ring, as in an announcement; empty for silence.
   final String sound;
+
+  /// While this entity is `on` a ring only shows the camera; empty for never.
+  final String quiet;
   static const _defaultSound = 'sound:doorbell';
 
   bool get hasButtons => intercom || script.isNotEmpty;
@@ -78,6 +82,7 @@ class DoorbellConfig {
       scriptName: str('script_name'),
       scriptIcon: str('script_icon'),
       sound: sound,
+      quiet: id('quiet'),
       show: Duration(
         seconds: (seconds is num ? seconds.round() : 30).clamp(5, 600),
       ),
@@ -101,13 +106,14 @@ class DoorbellConfig {
 /// during a conversation ([talking]) it is the second one that waits.
 class Doorbells {
   Doorbells({
-    required HaStates states,
+    required this.states,
     required List<DoorbellConfig> bells,
     this.onRing,
     this.play,
     this.stopPlaying,
   }) {
     for (final bell in bells) {
+      if (bell.quiet.isNotEmpty) states.listen(bell.quiet);
       final source = states.listen(bell.entity);
       var last = source.value?.state;
       void changed() {
@@ -122,6 +128,7 @@ class Doorbells {
     }
   }
 
+  final HaStates states;
   final VoidCallback? onRing;
 
   /// Plays a sound and completes when it ended or was stopped.
@@ -141,6 +148,10 @@ class Doorbells {
     hush();
     final play = this.play;
     if (bell.sound.isEmpty || play == null) return;
+    if (bell.quiet.isNotEmpty && states.get(bell.quiet)?.state == 'on') {
+      debugPrint('doorbell: no chime, ${bell.quiet} is on');
+      return;
+    }
     final ring = _chiming = Object();
     var left = _chimes;
     Future<void> once() async {

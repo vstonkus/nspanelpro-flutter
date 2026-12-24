@@ -456,6 +456,8 @@ Every option, in one place:
 | `after` | `300` | seconds without a touch before it starts; 10 at the least |
 | `style` | none | `week`: a big clock and five days of weather, see below |
 | `boxes` | none | with `style: week`: up to three readings along the bottom |
+| `scene` | none | with `style: week`: `christmas` for a snowy evening instead, see below |
+| `scene_until` | none (always) | the last day of the scene, such as `2027-01-06` |
 | **The picture** | | |
 | `image_url` | none (black) | any URL that returns an image; one that returns a random image each time is ideal |
 | `image_refresh` | `600` | seconds between new pictures while it runs; 30 at the least |
@@ -502,6 +504,19 @@ except `hour_24`.
   boxes:
     - { name: Room, icon: mdi:home-thermometer-outline, entities: [sensor.temp, sensor.humidity] }
     - { name: AC, icon: mdi:air-conditioner, entity: climate.living }
+```
+
+**Christmas.** With `scene: christmas` next to `style: week` the screen is a snowy evening with a lit
+tree, under the time, the date and the temperature outside. `scene_until` is its last day; after it
+the week is back by itself.
+
+```yaml
+- type: custom:nspanel-screensaver
+  after: 30
+  style: week
+  scene: christmas
+  scene_until: 2027-01-06
+  weather: weather.home
 ```
 
 **Weather on the screensaver.** `weather:` names a weather entity, and the clock's panel gets
@@ -698,6 +713,7 @@ whatever is on the screen, with a button for each thing that is configured. Only
 | `intercom` | `true` for a button that talks to the door through `stream`; the camera needs two-way audio that go2rtc supports |
 | `script` | a script to run, such as one that opens the door; `script_name` and `script_icon` for its button |
 | `sound` | the chime, three times or until someone touches the panel: a built-in sound's name, anything an announcement can play, or `false` for silence. `doorbell` by default; not played during a conversation |
+| `quiet` | an entity, such as an `input_boolean`: while it is `on` a ring shows the camera without the chime |
 | `seconds` | how long it stays, 30 by default; a conversation keeps it open |
 
 A ring opens no microphone and plays nothing from outside: that starts on the intercom button, and ends with the

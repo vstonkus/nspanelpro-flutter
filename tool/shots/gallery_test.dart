@@ -27,6 +27,7 @@ import 'package:nspanel_app/ha/connection.dart';
 import 'package:nspanel_app/ha/states.dart';
 import 'package:nspanel_app/l10n/strings.dart';
 import 'package:nspanel_app/ui/doorbell_view.dart';
+import 'package:nspanel_app/ui/saver_scene.dart';
 import 'package:nspanel_app/ui/saver_weather.dart';
 import 'package:nspanel_app/ui/saver_week.dart';
 import 'package:nspanel_app/ui/screensaver.dart';
@@ -925,7 +926,7 @@ final _shots = <String, _Shot>{
 };
 
 /// Drawn some other way than from a card alone.
-const _others = ['camera', 'doorbell', 'screensaver', 'screensaver-week'];
+const _others = ['camera', 'doorbell', 'screensaver', 'screensaver-christmas', 'screensaver-week'];
 
 void main() {
   late Uint8List porch, floor;
@@ -1190,6 +1191,30 @@ void main() {
           config: config,
           onWake: () {},
           weather: SaverWeek(config: config, env: env),
+        ),
+      ),
+    );
+  });
+
+  testWidgets('screensaver-christmas', (t) async {
+    final (_, env) = await house();
+    final config = ScreensaverConfig.fromMap({
+      'style': 'week',
+      'scene': 'christmas',
+      'weather': 'weather.home',
+    });
+    await draw(
+      t,
+      'screensaver-christmas',
+      Material(
+        child: Screensaver(
+          config: config,
+          onWake: () {},
+          weather: SaverScene(
+            config: config,
+            env: env,
+            after: const SizedBox(),
+          ),
         ),
       ),
     );

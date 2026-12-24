@@ -24,6 +24,8 @@ class ScreensaverConfig {
     this.weatherForecast = true,
     this.week = false,
     this.boxes = const [],
+    this.scene,
+    this.sceneUntil,
     this.sleep = false,
     this.sleepAfterSeconds = 0,
     this.wakeOnProximity = true,
@@ -82,6 +84,18 @@ class ScreensaverConfig {
   final bool week;
   final List<CardConfig> boxes;
 
+  /// `scene: christmas` with `style: week`: a holiday picture over the whole
+  /// screen instead, up to and including the day [sceneUntil], or always.
+  final String? scene;
+  final DateTime? sceneUntil;
+
+  bool sceneOn(DateTime now) {
+    final last = sceneUntil;
+    return scene != null &&
+        (last == null ||
+            now.isBefore(DateTime(last.year, last.month, last.day + 1)));
+  }
+
   /// Turn the LCD backlight fully off [sleepAfterSeconds] into the
   /// screensaver (0: as soon as it starts). Proximity and Home Assistant
   /// still wake it; the photo is only shown until then.
@@ -125,6 +139,8 @@ class ScreensaverConfig {
         : true,
     week: m['style'] == 'week',
     boxes: m.maps('boxes').take(3).toList(),
+    scene: m['scene'] == 'christmas' ? 'christmas' : null,
+    sceneUntil: DateTime.tryParse('${m['scene_until']}'),
     sleep: m['sleep'] is bool ? m['sleep'] as bool : false,
     sleepAfterSeconds: ((m['sleep_after'] as num?)?.toInt() ?? 0).clamp(
       0,
@@ -161,6 +177,8 @@ class ScreensaverConfig {
       weatherForecast: weatherForecast,
       week: week,
       boxes: boxes,
+      scene: scene,
+      sceneUntil: sceneUntil,
       sleep: o['sleep'] is bool ? o['sleep'] as bool : sleep,
       sleepAfterSeconds:
           (o['sleep_after'] as num?)?.toInt().clamp(0, 86400) ??
