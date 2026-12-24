@@ -68,6 +68,7 @@ Components marked 🧪 are finished but not in `main` yet.
 <tr>
 <td align="center" valign="top"><img src="screensaver-week.png" width="260" alt="Screensaver with the week ahead"><br>Screensaver with the week ahead 🧪</td>
 <td align="center" valign="top"><img src="screensaver.png" width="260" alt="Screensaver with a clock (photo optional)"><br>Screensaver with a clock (photo optional)</td>
+<td align="center" valign="top"><img src="screensaver-christmas.png" width="260" alt="Screensaver for Christmas, with falling snow"><br>Screensaver for Christmas, with falling snow 🧪</td>
 </tr>
 </table>
 
