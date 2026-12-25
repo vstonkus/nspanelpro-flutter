@@ -305,6 +305,8 @@ garage:
   name: Garage
   car: binary_sensor.car_at_home  # the car is in the picture while this is on
   open_to: 70                     # optional: how far "open" goes; its page still opens all the way
+  open_script: script.garage_70   # optional: what "open" starts instead; `open_to` is then only
+                                  # the height from which there is nothing left to open
   buttons:                        # up to three more, on that page
     - { entity: button.garage_half, name: Half, icon: mdi:arrow-collapse-vertical }
 gate:
@@ -326,7 +328,9 @@ openings:                         # up to six; `on` is open
 ```
 
 **The garage and gate buttons act on a single press**, without asking. A button says whether
-Home Assistant took the command; what the door does is in the picture.
+Home Assistant took the command; what the door does is in the picture. A garage button is orange
+from the press until the door has gone its way, and does nothing more meanwhile: to many doors a
+second command means stop.
 
 With `big: true` the card is for the garage itself: opening the garage, both at once, and the
 gate are three large buttons, and the picture is smaller to make room for them.

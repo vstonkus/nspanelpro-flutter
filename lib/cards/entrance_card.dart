@@ -536,8 +536,10 @@ Future<bool> _start(PanelEnv env, String entity) {
   };
 }
 
-/// One command to the garage door; orange while the door goes that way.
-class _DoorButton extends StatelessWidget {
+/// One command to the garage door; orange while the door goes that way, and
+/// from the press on: the door takes a few seconds to start. A second command
+/// would stop it, so until then, and while it goes that way, a press is spare.
+class _DoorButton extends StatefulWidget {
   const _DoorButton.open({
     required this.config,
     required this.env,
@@ -575,8 +577,50 @@ class _DoorButton extends StatelessWidget {
   final bool all;
 
   @override
+  State<_DoorButton> createState() => _DoorButtonState();
+}
+
+class _DoorButtonState extends State<_DoorButton> {
+  static const _startsWithin = Duration(seconds: 5);
+  Timer? _asked;
+
+  @override
+  void dispose() {
+    _asked?.cancel();
+    super.dispose();
+  }
+
+  void _forget() {
+    _asked?.cancel();
+    _asked = null;
+  }
+
+  Future<bool> _ask(String? state, Future<bool> Function() send) async {
+    if (widget.moving == null) return send();
+    if (_asked != null || state == widget.moving) return true;
+    setState(
+      () => _asked = Timer(_startsWithin, () => setState(() => _asked = null)),
+    );
+    final ok = await send();
+    if (!ok && mounted) setState(_forget);
+    return ok;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _DoorButton(
+      :config,
+      :env,
+      :service,
+      :moving,
+      :big,
+      :all,
+      :showLabel,
+    ) = widget;
     final tr = L.of(context), id = config.str('entity') ?? '';
+    final script = service == 'open_cover' && !all
+        ? config.str('open_script')
+        : null;
     final to = service == 'open_cover' && !all && config['open_to'] is num
         ? config.numOr('open_to', 100).round()
         : null;
@@ -587,33 +631,47 @@ class _DoorButton extends StatelessWidget {
         (s.numAttr('current_position') ?? 0) >= to;
     return ValueListenableBuilder<HaState?>(
       valueListenable: env.states.listen(id),
-      builder: (_, s, _) => Press(
-        key: ValueKey(service),
-        icon: switch (service) {
-          'open_cover' => MdiIcons.arrowUp,
-          'close_cover' => MdiIcons.arrowDown,
-          _ => MdiIcons.stop,
-        },
-        label: big
-            ? config.titleOr(friendlyName(s, id))
-            : switch (service) {
-                'open_cover' => tr.coverOpen,
-                'close_cover' => tr.coverClose,
-                _ => tr.coverStop,
-              },
-        showLabel: showLabel,
-        enabled: s != null && !s.isBroken && !enough(s),
-        selected: moving != null && s?.state == moving,
-        sayDone: false,
-        iconSize: big ? _bigIcon : 30,
-        labelSize: big ? _bigLabel : 15.5,
-        run: () => to == null
-            ? env.conn.callService('cover', service, {'entity_id': id})
-            : env.conn.callService('cover', 'set_cover_position', {
-                'entity_id': id,
-                'position': to,
-              }),
-      ),
+      builder: (_, s, _) {
+        // it goes: from here on its state says so
+        if (s != null && (s.state == 'opening' || s.state == 'closing')) {
+          _forget();
+        }
+        return Press(
+          key: ValueKey(service),
+          icon: switch (service) {
+            'open_cover' => MdiIcons.arrowUp,
+            'close_cover' => MdiIcons.arrowDown,
+            _ => MdiIcons.stop,
+          },
+          label: big
+              ? config.titleOr(friendlyName(s, id))
+              : switch (service) {
+                  'open_cover' => tr.coverOpen,
+                  'close_cover' => tr.coverClose,
+                  _ => tr.coverStop,
+                },
+          showLabel: showLabel,
+          enabled: s != null && !s.isBroken && !enough(s),
+          selected: _asked != null || moving != null && s?.state == moving,
+          sayDone: false,
+          iconSize: big ? _bigIcon : 30,
+          labelSize: big ? _bigLabel : 15.5,
+          run: () => _ask(
+            s?.state,
+            () => script != null
+                // turn_on does not wait for the script to end
+                ? env.conn.callService('script', 'turn_on', {
+                    'entity_id': script,
+                  })
+                : to == null
+                ? env.conn.callService('cover', service, {'entity_id': id})
+                : env.conn.callService('cover', 'set_cover_position', {
+                    'entity_id': id,
+                    'position': to,
+                  }),
+          ),
+        );
+      },
     );
   }
 }

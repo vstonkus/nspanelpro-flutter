@@ -254,6 +254,64 @@ void main() {
     }
   });
 
+  testWidgets('open_script; a second press waits for the door, a stop does not', (
+    t,
+  ) async {
+    final fake = await _mount(t, const {}, {
+      ..._card,
+      'garage': {
+        'entity': 'cover.garage',
+        'open_to': 66,
+        'open_script': 'script.garage_70',
+      },
+    });
+    Color? color() =>
+        (t
+                    .widget<Container>(
+                      find.descendant(
+                        of: _key('open_cover'),
+                        matching: find.byType(Container),
+                      ),
+                    )
+                    .decoration!
+                as BoxDecoration)
+            .color;
+    Future<void> door(String state, int at) async {
+      fake.states['cover.garage'] = _garage(state, at)['cover.garage']
+          as Map<String, dynamic>;
+      fake.push('cover.garage');
+      await t.pump(const Duration(milliseconds: 50));
+    }
+
+    await t.tap(_key('open_cover'));
+    await t.pump();
+    expect(color(), entranceWarn, reason: 'before the door has moved');
+    await t.pump(const Duration(seconds: 2));
+    await t.tap(_key('open_cover'));
+    await door('opening', 10);
+    await t.tap(_key('open_cover'));
+    await t.pump(const Duration(seconds: 6));
+    const start = ('script.turn_on', 'script.garage_70');
+    expect(_calls(fake), [start]);
+    await t.tap(_key('stop_cover'));
+    await t.tap(_key('stop_cover'));
+    await door('open', 30);
+    expect(color(), isNot(entranceWarn));
+    expect(_calls(fake).skip(1), [
+      for (var i = 0; i < 2; i++) ('cover.stop_cover', 'cover.garage'),
+    ]);
+
+    // a door that never starts can be asked again
+    await t.tap(_key('close_cover'));
+    await t.tap(_key('close_cover'));
+    await t.pump(const Duration(seconds: 6));
+    await t.tap(_key('close_cover'));
+    await t.pump(const Duration(seconds: 6));
+    expect(_calls(fake).skip(3), [
+      for (var i = 0; i < 2; i++) ('cover.close_cover', 'cover.garage'),
+    ]);
+  });
+
   testWidgets(
     'open_to: the button stops there and never lowers, the page opens all',
     (t) async {
@@ -280,6 +338,7 @@ void main() {
           reason: '$state $at',
         );
         if (asked) expect(fake.calls.single, contains('"position":70'));
+        await t.pumpWidget(const SizedBox());
       }
 
       final fake = await _mount(t, _garage('open', 70), {

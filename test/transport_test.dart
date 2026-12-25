@@ -46,4 +46,20 @@ void main() {
     }
     await server.close();
   });
+
+  test('a server that takes the connection and says nothing is given up on', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final gone = Completer<void>();
+    server.listen((s) => s.listen(null, onDone: gone.complete, onError: (_) {}));
+    await expectLater(
+      WebSocketTransport.connect(
+        Uri.parse('ws://127.0.0.1:${server.port}/'),
+        timeout: const Duration(milliseconds: 200),
+      ).timeout(const Duration(seconds: 3), onTimeout: () => fail('still waiting')),
+      throwsA(isA<TimeoutException>()),
+    );
+    // and the connection does not stay behind
+    await gone.future.timeout(const Duration(seconds: 3));
+    await server.close();
+  });
 }

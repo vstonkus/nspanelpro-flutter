@@ -46,6 +46,26 @@ class WakeTouchGuardTest {
         assertFalse(g.allow(false, true, 500, false))
         assertTrue(g.allow(true, true, time, false))
     }
+    @Test fun firstTouchOnTheLitScreenCounts() {
+        val g = gate(false)
+        time = 1000
+        g.screen(true)
+        time = 1040 // the finger that woke it, still dark
+        assertFalse(g.allow(true, false, time, true))
+        g.protect()
+        time = 1100
+        assertFalse(g.allow(false, true, 1040, true))
+        time = 1550 // lit, the screensaver just gone
+        assertTrue(g.allow(true, false, time, false))
+        assertTrue(g.allow(false, true, 1550, false))
+    }
+    @Test fun lateNewsOfTheScreenDoesNotShutALitOne() {
+        val g = gate(false)
+        time = 1500
+        g.screen(true, since = 1000)
+        time = 1510
+        assertTrue(g.allow(true, false, time, false))
+    }
     @Test fun screensaverTouchAndResume() {
         val g = gate()
         time = 1000

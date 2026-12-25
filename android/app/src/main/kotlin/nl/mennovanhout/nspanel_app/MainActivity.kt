@@ -7,14 +7,17 @@ import android.app.ActivityManager
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.MotionEvent
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
@@ -25,6 +28,7 @@ import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -82,12 +86,30 @@ class MainActivity : FlutterActivity() {
         lastTouch = null
     }
 
+    // The SCREEN_ON broadcast reaches a waking panel anywhere between 60 and
+    // 500 ms late, which made the touch gate close on a screen already lit.
+    // The display itself says it at once, on a thread the wake does not block.
+    @Volatile private var displayOnAt = 0L
+    private var displayThread: HandlerThread? = null
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) {
+            if (id != Display.DEFAULT_DISPLAY) return
+            val on = displays.getDisplay(id)?.state == Display.STATE_ON
+            if (!on) displayOnAt = 0L
+            else if (displayOnAt == 0L) displayOnAt = SystemClock.uptimeMillis()
+        }
+    }
+    private val displays get() = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+
     private fun syncScreen() {
         updateAwakeHold()
         if (!::touchGuard.isInitialized) return
         val on = power.isInteractive
         val wentOff = touchGuard.interactive && !on
-        if (touchGuard.screen(on)) cancelTouch()
+        val since = displayOnAt.takeIf { it > 0 } ?: SystemClock.uptimeMillis()
+        if (touchGuard.screen(on, since)) cancelTouch()
         else if (wentOff) {
             fingers = 0
             lastTouch?.recycle()
@@ -126,7 +148,10 @@ class MainActivity : FlutterActivity() {
             if (power.isInteractive) touchGuard.protect()
             emitDisplay("wake")
         }
-        if (!allow) return true
+        if (!allow) {
+            if (start) Log.i("nspanel", "touch ignored: saver $wasSaver, ${touchGuard.until - event.downTime} ms early")
+            return true
+        }
         lastTouch?.recycle()
         lastTouch = if (finish) null else MotionEvent.obtain(event)
         return super.dispatchTouchEvent(event)
@@ -220,6 +245,10 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(displayReceiver, filter, Context.RECEIVER_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(displayReceiver, filter)
         receiverRegistered = true
+        displayThread = HandlerThread("display-watch").also {
+            it.start()
+            displays.registerDisplayListener(displayListener, Handler(it.looper))
+        }
         // A wall panel that goes to sleep is a wall. No plugin needed for one flag.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -263,11 +292,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "saver" -> {
-                    val wasSaver = saverVisible
                     saverVisible = call.arguments == true
-                    if (wasSaver && !saverVisible && ::touchGuard.isInitialized && power.isInteractive) {
-                        touchGuard.protect()
-                    }
                     if (saverVisible && ::touchGuard.isInitialized && touchGuard.cancel()) {
                         cancelTouch()
                         emitDisplay("snapshot")
@@ -444,6 +469,10 @@ class MainActivity : FlutterActivity() {
         lifecycleGeneration++
         displayHandler.removeCallbacksAndMessages(null)
         if (receiverRegistered) unregisterReceiver(displayReceiver)
+        displayThread?.let {
+            displays.unregisterDisplayListener(displayListener)
+            it.quitSafely()
+        }
         displayEvents = null
         lastTouch?.recycle()
         lastTouch = null

@@ -298,6 +298,42 @@ void main() {
     unawaited(env.conn.dispose());
   });
 
+  testWidgets('a refused forecast is asked for again, less and less often', (
+    tester,
+  ) async {
+    // what a Home Assistant answers before its weather integration is up
+    final fake = FakeHa({
+      'weather.home': st('weather.home', 'cloudy', {'temperature': 10.0}),
+    });
+    final env = await _env(fake);
+    int subs() => fake.sent
+        .where((m) => m['type'] == 'weather/subscribe_forecast')
+        .length;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: buildCard({
+            'type': 'custom:nspanel-weather-card',
+            'entity': 'weather.home',
+          }, env),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(subs(), 1);
+    await tester.pump(const Duration(seconds: 11));
+    expect(subs(), 2);
+    await tester.pump(const Duration(seconds: 11));
+    expect(subs(), 2, reason: 'twenty seconds this time');
+    fake.forecast = [];
+    await tester.pump(const Duration(seconds: 11));
+    expect(subs(), 3);
+    await tester.pump(const Duration(minutes: 30));
+    expect(subs(), 3, reason: 'answered');
+    await tester.pumpWidget(const SizedBox());
+    unawaited(env.conn.dispose());
+  });
+
   // cards repo issue 19: a sensor of your own shows the temperature
   testWidgets('show_current false leaves the title and the forecast', (
     tester,

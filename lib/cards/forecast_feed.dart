@@ -31,7 +31,10 @@ mixin ForecastFeed<T extends StatefulWidget> on State<T> {
   bool _subscribing = false;
   // bumped when the subscription goes, so a late answer is dropped
   int _gen = 0;
-  Timer? _expiry;
+  Timer? _expiry, _retry;
+  Duration _retryIn = _retryFirst;
+  static const _retryFirst = Duration(seconds: 10);
+  static const _retryMost = Duration(minutes: 10);
   DateTime? _expiryAt;
 
   String get forecastType => forecastConfig.str('forecast_type') ?? 'daily';
@@ -50,10 +53,14 @@ mixin ForecastFeed<T extends StatefulWidget> on State<T> {
     _unsub?.call();
     _unsub = null;
     _expiry?.cancel();
+    _retry?.cancel();
     super.dispose();
   }
 
   void _onStatus() {
+    _retry?.cancel();
+    _retry = null;
+    _retryIn = _retryFirst;
     if (forecastEnv.conn.status.value != HaStatus.online) {
       // the socket took the subscription with it; nothing to unsubscribe
       _gen++;
@@ -85,7 +92,12 @@ mixin ForecastFeed<T extends StatefulWidget> on State<T> {
       if (gen != _gen) return; // disposed, or the socket dropped meanwhile
       _unsub = unsub;
     } catch (_) {
-      // Older core: the attribute fallback covers it.
+      // Older core: the attribute fallback covers it. Or a weather integration
+      // not up yet: a Home Assistant that is starting answers before it is.
+      if (gen != _gen) return;
+      _retry = Timer(_retryIn, _subscribe);
+      final next = _retryIn * 2;
+      _retryIn = next > _retryMost ? _retryMost : next;
     } finally {
       if (gen == _gen) _subscribing = false;
     }
@@ -97,11 +109,9 @@ mixin ForecastFeed<T extends StatefulWidget> on State<T> {
     if (!forecastConfig.boolOr('show_forecast', true)) return const [];
     final source =
         _forecast ?? (s?.attributes['forecast'] as List?) ?? const [];
-    final left = upcomingForecast(
-      source,
-      forecastType,
-      DateTime.now(),
-    ).take(forecastConfig.intOr('forecast_count', 4).clamp(1, forecastMost)).toList();
+    final left = upcomingForecast(source, forecastType, DateTime.now())
+        .take(forecastConfig.intOr('forecast_count', 4).clamp(1, forecastMost))
+        .toList();
     _arm(left.isEmpty ? null : forecastEnd(left.first, forecastType));
     return left;
   }
