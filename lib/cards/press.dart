@@ -29,6 +29,9 @@ class Press extends StatefulWidget {
     this.noteColor = Ns.muted,
     this.badge,
     this.onBadge,
+    this.picture,
+    this.onLongPress,
+    this.border,
   });
   final IconData icon;
   final String label;
@@ -49,6 +52,13 @@ class Press extends StatefulWidget {
   /// it counts too.
   final IconData? badge;
   final VoidCallback? onBadge;
+
+  /// In place of the icon.
+  final Widget? picture;
+
+  /// Works on a disabled button too: it only opens a page.
+  final VoidCallback? onLongPress;
+  final Color? border;
 
   @override
   State<Press> createState() => _PressState();
@@ -96,6 +106,7 @@ class _PressState extends State<Press> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.enabled ? _run : null,
+        onLongPress: widget.onLongPress,
         child: Opacity(
           opacity: widget.enabled ? 1 : .45,
           child: Container(
@@ -104,6 +115,12 @@ class _PressState extends State<Press> {
               color: widget.selected ? widget.selectedColor : widget.color,
               borderRadius: BorderRadius.circular(18),
             ),
+            foregroundDecoration: widget.border == null
+                ? null
+                : BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: widget.border!, width: 2.5),
+                  ),
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -118,11 +135,14 @@ class _PressState extends State<Press> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (widget.wide) const SizedBox(width: 9),
-                        Icon(
-                          widget.icon,
-                          size: widget.iconSize,
-                          color: widget.selected ? fg : widget.iconColor ?? fg,
-                        ),
+                        widget.picture ??
+                            Icon(
+                              widget.icon,
+                              size: widget.iconSize,
+                              color: widget.selected
+                                  ? fg
+                                  : widget.iconColor ?? fg,
+                            ),
                         if (word != null || widget.note != null)
                           SizedBox(width: widget.wide ? 12 : 0, height: 3),
                         Column(
@@ -148,7 +168,11 @@ class _PressState extends State<Press> {
                                   color: widget.selected
                                       ? fg
                                       : widget.noteColor,
-                                  fontSize: widget.wide ? 15 : 13.5,
+                                  fontSize: widget.wide
+                                      ? 15
+                                      : widget.picture != null
+                                      ? 14
+                                      : 13.5,
                                   height: widget.wide ? 1.3 : 1.15,
                                   fontWeight: FontWeight.w700,
                                   fontFeatures: Ns.tabular,

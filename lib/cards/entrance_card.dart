@@ -67,7 +67,46 @@ class EntranceCard extends StatelessWidget {
     final both = _part(config, 'both');
     final big = config.boolOr('big', false);
     final small = big || config.str('picture') == 'small';
-    final List<(int, List<(int, Widget)>)> rows = big
+    final inButtons = config.str('picture') == 'buttons';
+    // both at once takes the place the other gate buttons have beside the gate
+    final others = [
+      for (final b in gateButtons.skip(1))
+        (1, gateButton(b, big: both == null)),
+    ];
+    final List<(int, List<(int, Widget)>)> rows = inButtons
+        ? [
+            (
+              both == null ? 172 : 162,
+              [
+                if (garage != null) (1, _GarageTile(config: garage, env: env)),
+                if (both != null) (1, _BothButton(config: both, env: env)),
+                if (gate != null) (1, _GateTile(config: gate, env: env)),
+                if (both == null) ...others,
+              ],
+            ),
+            if (both == null) ...[
+              (128, lightRow),
+              (102, lastRow),
+            ] else ...[
+              (
+                84,
+                [
+                  ...others,
+                  if (leaveTile != null) (1, leaveTile),
+                  if (modeTile != null) (1, modeTile),
+                ],
+              ),
+              (86, lightRow),
+              (
+                60,
+                [
+                  if (openings.isNotEmpty)
+                    (1, _Openings(items: openings, env: env, line: true)),
+                ],
+              ),
+            ],
+          ]
+        : big
         ? [
             (
               104,
@@ -108,21 +147,24 @@ class EntranceCard extends StatelessWidget {
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          flex: small ? 104 : 186,
-          child: _Picture(
-            config: config,
-            env: env,
-            garage: garage,
-            gate: gate,
-            small: small,
-            // over the margin of the page, to the edges of the screen
-            bleed: alone ? Ns.gap : 0,
+        if (inButtons)
+          _header(config, env)
+        else
+          Expanded(
+            flex: small ? 104 : 186,
+            child: _Picture(
+              config: config,
+              env: env,
+              garage: garage,
+              gate: gate,
+              small: small,
+              // over the margin of the page, to the edges of the screen
+              bleed: alone ? Ns.gap : 0,
+            ),
           ),
-        ),
-        for (final (height, tiles) in rows)
+        for (final (i, (height, tiles)) in rows.indexed)
           if (tiles.isNotEmpty) ...[
-            const SizedBox(height: _gap),
+            SizedBox(height: inButtons && i == 0 ? 2 : _gap),
             Expanded(
               flex: height,
               child: Row(
@@ -151,6 +193,18 @@ class EntranceCard extends StatelessWidget {
       ),
     );
   }
+
+  static Widget _header(CardConfig config, PanelEnv env) => SizedBox(
+    height: 38,
+    child: RoomHeader(
+      config: config,
+      env: env,
+      below: 4,
+      trailing: config.str('battery') == null
+          ? null
+          : _Battery(entity: config.str('battery')!, env: env),
+    ),
+  );
 
   static List<Widget> _spaced(List<Widget> tiles) => [
     for (final (i, t) in tiles.indexed) ...[
@@ -382,17 +436,7 @@ class _Picture extends StatelessWidget {
               ),
             ),
           ),
-        SizedBox(
-          height: 38,
-          child: RoomHeader(
-            config: config,
-            env: env,
-            below: 4,
-            trailing: config.str('battery') == null
-                ? null
-                : _Battery(entity: config.str('battery')!, env: env),
-          ),
-        ),
+        EntranceCard._header(config, env),
       ],
     );
   }
@@ -437,11 +481,7 @@ class _Picture extends StatelessWidget {
               TextSpan(
                 text: s.text,
                 style: TextStyle(
-                  color: s.open == null
-                      ? Ns.danger
-                      : s.calm
-                      ? Ns.mint
-                      : entranceWarn,
+                  color: _standColor(s),
                 ),
               ),
             ],
@@ -536,6 +576,27 @@ Future<bool> _start(PanelEnv env, String entity) {
   };
 }
 
+/// How far "open" goes, when not all the way.
+int? _openTo(CardConfig garage) => garage['open_to'] is num
+    ? garage.numOr('open_to', 100).round()
+    : null;
+
+/// Opens the garage as its config says, or [all] the way.
+Future<bool> _openDoor(PanelEnv env, CardConfig garage, {bool all = false}) {
+  final id = garage.str('entity') ?? '';
+  final script = all ? null : garage.str('open_script');
+  final to = all ? null : _openTo(garage);
+  return script != null
+      // turn_on does not wait for the script to end
+      ? env.conn.callService('script', 'turn_on', {'entity_id': script})
+      : to == null
+      ? env.conn.callService('cover', 'open_cover', {'entity_id': id})
+      : env.conn.callService('cover', 'set_cover_position', {
+          'entity_id': id,
+          'position': to,
+        });
+}
+
 /// One command to the garage door; orange while the door goes that way, and
 /// from the press on: the door takes a few seconds to start. A second command
 /// would stop it, so until then, and while it goes that way, a press is spare.
@@ -618,12 +679,7 @@ class _DoorButtonState extends State<_DoorButton> {
       :showLabel,
     ) = widget;
     final tr = L.of(context), id = config.str('entity') ?? '';
-    final script = service == 'open_cover' && !all
-        ? config.str('open_script')
-        : null;
-    final to = service == 'open_cover' && !all && config['open_to'] is num
-        ? config.numOr('open_to', 100).round()
-        : null;
+    final to = service == 'open_cover' && !all ? _openTo(config) : null;
     // asked for its height, a door that is open further would come down
     bool enough(HaState s) =>
         to != null &&
@@ -658,17 +714,9 @@ class _DoorButtonState extends State<_DoorButton> {
           labelSize: big ? _bigLabel : 15.5,
           run: () => _ask(
             s?.state,
-            () => script != null
-                // turn_on does not wait for the script to end
-                ? env.conn.callService('script', 'turn_on', {
-                    'entity_id': script,
-                  })
-                : to == null
-                ? env.conn.callService('cover', service, {'entity_id': id})
-                : env.conn.callService('cover', 'set_cover_position', {
-                    'entity_id': id,
-                    'position': to,
-                  }),
+            () => service == 'open_cover'
+                ? _openDoor(env, config, all: all)
+                : env.conn.callService('cover', service, {'entity_id': id}),
           ),
         );
       },
@@ -677,6 +725,171 @@ class _DoorButtonState extends State<_DoorButton> {
 }
 
 const _bigIcon = 46.0, _bigLabel = 19.0;
+
+/// The garage, or the gate, as it stands: the picture of a button.
+Widget _tilePicture({required bool left, required EntranceScene scene}) =>
+    SizedBox(
+      height: 66,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        widthFactor: 1,
+        child: _Picture._half(left, scene),
+      ),
+    );
+
+Color _standColor(_Stand s) => s.open == null
+    ? Ns.danger
+    : s.calm
+    ? Ns.mint
+    : entranceWarn;
+
+/// The whole garage door in one button: shut opens, open shuts, moving stops.
+/// Held, it opens the page with every command.
+class _GarageTile extends StatefulWidget {
+  const _GarageTile({required this.config, required this.env});
+  final CardConfig config;
+  final PanelEnv env;
+
+  @override
+  State<_GarageTile> createState() => _GarageTileState();
+}
+
+class _GarageTileState extends State<_GarageTile> {
+  /// `opening` or `closing`, from the press until the door goes. A command to
+  /// a door about to start would stop it, so till then a press is spare.
+  String? _asked;
+  Timer? _startsWithin;
+
+  /// After a stop: the second tap of a nervous finger is not "now shut it".
+  Timer? _rest;
+
+  @override
+  void dispose() {
+    _startsWithin?.cancel();
+    _rest?.cancel();
+    super.dispose();
+  }
+
+  void _forget() {
+    _startsWithin?.cancel();
+    _asked = null;
+  }
+
+  static bool _moves(HaState? s) =>
+      s != null && (s.state == 'opening' || s.state == 'closing');
+
+  Future<bool> _press(String id, HaState s) async {
+    final _GarageTile(:config, :env) = widget;
+    Future<bool> cover(String service) =>
+        env.conn.callService('cover', service, {'entity_id': id});
+    if (_moves(s)) {
+      _rest?.cancel();
+      _rest = Timer(const Duration(seconds: 2), () {});
+      return cover('stop_cover');
+    }
+    if (_asked != null || (_rest?.isActive ?? false)) return true;
+    final shut = s.state == 'closed';
+    setState(() => _asked = shut ? 'opening' : 'closing');
+    _startsWithin = Timer(
+      const Duration(seconds: 5),
+      () => setState(() => _asked = null),
+    );
+    final ok = await (shut ? _openDoor(env, config) : cover('close_cover'));
+    if (!ok && mounted) setState(_forget);
+    return ok;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final _GarageTile(:config, :env) = widget;
+    final tr = L.of(context), id = config.str('entity') ?? '';
+    final car = config.str('car') ?? '';
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        env.states.listen(id),
+        env.states.listen(car),
+      ]),
+      builder: (_, _) {
+        final s = env.states.get(id), stand = _garageStand(s, tr);
+        final moves = _moves(s), there = s != null && !s.isBroken;
+        // it goes: from here on its state says so
+        if (moves) _forget();
+        final busy = there && (moves || _asked != null);
+        return Press(
+          key: const ValueKey('garage'),
+          icon: MdiIcons.garageVariant,
+          picture: _tilePicture(
+            left: true,
+            scene: EntranceScene(
+              garage: stand.open,
+              gate: 0,
+              gateLeft: true,
+              car: env.states.get(car)?.isOn ?? false,
+            ),
+          ),
+          label: config.titleOr(friendlyName(s, id)),
+          note: !there
+              ? stand.text
+              : moves
+              ? '${tr.state(s.state)} · ${tr.coverStop.toLowerCase()}'
+              : _asked != null
+              ? '${tr.state(_asked!)}…'
+              : stand.text,
+          noteColor: busy ? entranceWarn : _standColor(stand),
+          border: busy ? entranceWarn : null,
+          labelSize: _bigLabel,
+          enabled: there,
+          sayDone: false,
+          run: () => _press(id, s!),
+          onLongPress: () => _openGarage(context, config, env),
+        );
+      },
+    );
+  }
+}
+
+/// The gate with its first button in it.
+class _GateTile extends StatelessWidget {
+  const _GateTile({required this.config, required this.env});
+  final CardConfig config;
+  final PanelEnv env;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = L.of(context), id = config.str('entity') ?? '';
+    final buttons = config.maps('buttons');
+    final does = buttons.isEmpty ? '' : buttons.first.str('entity') ?? '';
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        env.states.listen(id),
+        env.states.listen(does),
+      ]),
+      builder: (_, _) {
+        final s = env.states.get(id), stand = _gateStand(config, s, tr);
+        final script = env.states.get(does);
+        return Press(
+          key: const ValueKey('gate'),
+          icon: MdiIcons.gate,
+          picture: _tilePicture(
+            left: false,
+            scene: EntranceScene(
+              garage: 0,
+              gate: stand.open,
+              gateLeft: _slidesLeft(config),
+              car: false,
+            ),
+          ),
+          label: config.titleOr(friendlyName(s, id)),
+          note: stand.text,
+          noteColor: _standColor(stand),
+          labelSize: _bigLabel,
+          enabled: script != null && script.state != 'unavailable',
+          run: () => _start(env, does),
+        );
+      },
+    );
+  }
+}
 
 class _GarageButtons extends StatelessWidget {
   const _GarageButtons({
@@ -946,9 +1159,12 @@ class _ModeTile extends StatelessWidget {
 // ---- windows and doors -----------------------------------------------------
 
 class _Openings extends StatelessWidget {
-  const _Openings({required this.items, required this.env});
+  const _Openings({required this.items, required this.env, this.line = false});
   final List<CardConfig> items;
   final PanelEnv env;
+
+  /// Words and signs beside each other, over the whole width.
+  final bool line;
 
   @override
   Widget build(BuildContext context) {
@@ -972,47 +1188,60 @@ class _Openings extends StatelessWidget {
           _ when lost > 0 => tr.noSignal(lost),
           _ => tr.allClosed,
         };
+        final signs = FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final c in items)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: _sign(
+                    c,
+                    open: open.contains(c),
+                    lost: of(c)?.isBroken ?? true,
+                  ),
+                ),
+            ],
+          ),
+        );
+        final words = FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            text,
+            maxLines: 1,
+            style: TextStyle(
+              color: open.isNotEmpty ? entranceWarn : Ns.muted,
+              fontSize: line ? 16.5 : 15,
+              height: 1.15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        );
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
             color: Ns.surface,
             borderRadius: BorderRadius.circular(18),
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+          child: line
+              ? Row(
                   children: [
-                    for (final c in items)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: _sign(
-                          c,
-                          open: open.contains(c),
-                          lost: of(c)?.isBroken ?? true,
-                        ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: words,
                       ),
+                    ),
+                    const SizedBox(width: 10),
+                    signs,
                   ],
+                )
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [signs, words],
                 ),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  text,
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: open.isNotEmpty ? entranceWarn : Ns.muted,
-                    fontSize: 15,
-                    height: 1.15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
         );
       },
     );

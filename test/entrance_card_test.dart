@@ -79,6 +79,18 @@ final _garagePanel = {
   },
 };
 
+// one garage button, with the picture in it
+final _inButtons = {
+  ..._card,
+  'picture': 'buttons',
+  'garage': {
+    'entity': 'cover.garage',
+    'name': 'Garage',
+    'open_to': 66,
+    'open_script': 'script.garage_70',
+  },
+};
+
 Map<String, dynamic> _light(String automation, String light) => {
   'script.drive_out': st('script.drive_out', 'off', {}),
   'automation.motion': st('automation.motion', automation, {}),
@@ -310,6 +322,86 @@ void main() {
     expect(_calls(fake).skip(3), [
       for (var i = 0; i < 2; i++) ('cover.close_cover', 'cover.garage'),
     ]);
+  });
+
+  testWidgets('one garage button: shut opens, open shuts, moving stops', (
+    t,
+  ) async {
+    final fake = await _mount(t, const {}, _inButtons);
+    Future<void> door(String state, int at) async {
+      fake.states['cover.garage'] = _garage(state, at)['cover.garage']
+          as Map<String, dynamic>;
+      fake.push('cover.garage');
+      await t.pump(const Duration(milliseconds: 50));
+    }
+
+    Future<List<(String, String)>> tap([int times = 1]) async {
+      final before = fake.calls.length;
+      for (var i = 0; i < times; i++) {
+        await t.tap(_key('garage'));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      return _calls(fake).skip(before).toList();
+    }
+
+    const open = ('script.turn_on', 'script.garage_70');
+    const stop = ('cover.stop_cover', 'cover.garage');
+    const close = ('cover.close_cover', 'cover.garage');
+    // the door has not started yet: more taps would stop it
+    expect(await tap(3), [open]);
+    expect(find.text('Opening…'), findsOneWidget);
+    await door('opening', 20);
+    expect(find.text('Opening · stop'), findsOneWidget);
+    expect(await tap(), [stop]);
+    // the second tap of a stop does not send the door down
+    await door('open', 30);
+    expect(await tap(), isEmpty);
+    await t.pump(const Duration(seconds: 3));
+    expect(await tap(2), [close]);
+    await door('closing', 25);
+    expect(await tap(), [stop]);
+    await door('closed', 0);
+    await t.pump(const Duration(seconds: 3));
+    // a door that never starts can be asked again
+    expect(await tap(), [open]);
+    await t.pump(const Duration(seconds: 6));
+    expect(await tap(), [open]);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('one garage button: held, or out of reach', (t) async {
+    final fake = await _mount(t, _garage('unavailable'), _inButtons);
+    await t.tap(_key('garage'));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text(Strings.en.noConnection), findsOneWidget);
+    await t.longPress(_key('garage'));
+    await t.pumpAndSettle();
+    expect(find.byType(ControlSheet), findsOneWidget);
+    expect(fake.calls, isEmpty);
+  });
+
+  testWidgets('picture: buttons keeps the other commands, with both and '
+      'without', (t) async {
+    for (final (card, both) in [
+      (_inButtons, false),
+      ({..._garagePanel, ..._inButtons}, true),
+    ]) {
+      final fake = await _mount(t, _light('on', 'off'), card);
+      for (final (button, call) in [
+        (_key('gate'), 'script.gate'),
+        (find.text('Walk'), 'script.walk'),
+        (find.text('Leaving'), 'script.leaving'),
+        if (both) (find.text('Open both'), 'script.drive_out'),
+      ]) {
+        final before = fake.calls.length;
+        await t.tap(button);
+        await t.pump(const Duration(seconds: 3));
+        expect([for (final c in _calls(fake).skip(before)) c.$1], [call]);
+      }
+      expect(find.text(Strings.en.allClosed), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets(

@@ -299,7 +299,7 @@ be left out.
 ```yaml
 type: custom:nspanel-entrance-card
 battery: sensor.car_battery       # in the top right corner
-picture: small                    # optional: a lower picture, taller buttons
+picture: small                    # optional: a lower picture, taller buttons; or `buttons`, see below
 garage:
   entity: cover.garage            # a tap on the picture opens its page
   name: Garage
@@ -343,6 +343,13 @@ light_mode:                       # in place of `lights`: Automatic, On, Off
   automation: automation.garage_motion   # On and Off turn it off first, then set the light
   auto: script.garage_light_auto  # optional, run by Automatic; default turns the automation on
 ```
+
+With `picture: buttons` the garage and the gate stand in their own buttons, and those are the
+largest. **The garage is then one button:** shut, a press opens it (`open_script` and `open_to`
+as above); open, it shuts; moving, it stops. Presses before the door has started are spare, and so
+is a second tap right after a stop. Held, the button opens the garage's page with every command.
+The gate's button runs the first of the gate's `buttons`; the others stand beside it. With `both`
+the card is laid out for the garage, with or without `big`.
 
 `custom:nspanel-bath-card` is a bathroom on one screen, native only: tall sliders for the lights,
 their motion sensor, ventilation, a towel rail and a robot vacuum. Alone on a page it fills the

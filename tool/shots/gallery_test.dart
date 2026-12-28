@@ -675,6 +675,8 @@ final _shots = <String, _Shot>{
   'drive-out': _s(_driveOut(auto: true)),
   'drive-out-by-hand': _s(_driveOut(auto: false)),
   'entrance-small': _s({..._entrance(shut: false), 'picture': 'small'}),
+  'entrance-buttons': _s({..._entrance(shut: false), 'picture': 'buttons'}),
+  'drive-out-buttons': _s({..._driveOut(auto: true), 'picture': 'buttons'}),
   'garage': _s(_entrance(shut: false), tap: ['Garage Opening 45%']),
   'bath': _s(_bath(busy: false)),
   'bath-in-use': _s(_bath(busy: true)),

@@ -38,6 +38,10 @@ Components marked 🧪 are finished but not in `main` yet.
 <td align="center" valign="top"><img src="drive-out-by-hand.png" width="260" alt="Light by hand: the sensor is off"><br>Light by hand: the sensor is off 🧪</td>
 <td align="center" valign="top"><img src="entrance-small.png" width="260" alt="A lower picture, taller buttons"><br>A lower picture, taller buttons 🧪</td>
 </tr>
+<tr>
+<td align="center" valign="top"><img src="entrance-buttons.png" width="260" alt="One button for the garage, with its picture"><br>One button for the garage, with its picture 🧪</td>
+<td align="center" valign="top"><img src="drive-out-buttons.png" width="260" alt="The same in the garage, with both at once"><br>The same in the garage, with both at once 🧪</td>
+</tr>
 </table>
 
 ## Bathroom page
