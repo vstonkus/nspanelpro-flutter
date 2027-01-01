@@ -397,6 +397,24 @@ void main() {
     },
   );
 
+  test('the device id goes with every run, and only when it is set', () async {
+    va = make(voice: {'device': ' abc123 '});
+    ha.vadAfterFrames = 1;
+    await va.enable();
+    await hear();
+    await talk(1);
+    await pumpEventQueue();
+    expect(ha.runs.single['device_id'], 'abc123');
+
+    await va.disable();
+    ha.runs.clear();
+    va = make(voice: {'sounds': false});
+    await va.enable();
+    await hear();
+    await pumpEventQueue();
+    expect(ha.runs.single.containsKey('device_id'), isFalse);
+  });
+
   test('a status entity HA does not have is left alone', () async {
     va = make(voice: {'status_entity': 'input_select.nope'});
     await va.enable();

@@ -176,6 +176,7 @@ class VoiceAssistant {
         'input': {'sample_rate': 16000, 'wake_word_phrase': ?phrase},
         if (settings.voicePipeline.isNotEmpty)
           'pipeline': settings.voicePipeline,
+        if (settings.voiceDevice.isNotEmpty) 'device_id': settings.voiceDevice,
         'conversation_id': ?conversation,
         'timeout': 60,
       }, (ev) => _onEvent(r, ev));

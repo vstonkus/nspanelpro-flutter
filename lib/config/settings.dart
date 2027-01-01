@@ -77,7 +77,8 @@ class Settings {
         100000,
       );
 
-  /// Voice: {enabled, wake_word, pipeline, status_entity, cutoff, sounds}.
+  /// Voice: {enabled, wake_word, pipeline, device, status_entity, cutoff,
+  /// sounds}.
   /// Null = no microphone at all. Also under `voice` in setup.json.
   Map<String, dynamic>? voice;
 
@@ -118,6 +119,10 @@ class Settings {
 
   /// An Assist pipeline id; empty = HA's preferred pipeline.
   String get voicePipeline => voice?['pipeline']?.toString().trim() ?? '';
+
+  /// The device id a run is sent with, so the conversation agent knows which
+  /// room it is heard in; empty = none is sent.
+  String get voiceDevice => voice?['device']?.toString().trim() ?? '';
 
   /// An input_select with the options idle/listening/thinking/responding
   /// that the panel keeps up to date; empty = none.

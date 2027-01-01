@@ -993,6 +993,7 @@ changed.
 | `wake_words` | none | more JSONs of your own for the select, e.g. `["/local/wakewords/hey_panel.json"]` |
 | `name` | `Assist` | the assistant's name at the top of the conversation screen, e.g. `Sammy AI` |
 | `pipeline` | HA's preferred | an Assist pipeline id (Developer tools, or `assist_pipeline/pipeline/list`) |
+| `device` | none | the panel's device id in HA, sent with every run so the conversation agent knows which room it is in ("turn on the light"); the id is the last part of the address of HA's device page |
 | `status_entity` | none | an `input_select` with the options `idle`, `listening`, `thinking`, `responding` that the panel keeps up to date, for dashboards or other systems; skipped when HA has no such entity |
 | `cutoff` | the JSON's | the detection threshold, 0-1, for tuning |
 | `sounds` | `true` | the assistant's own sounds: `listen` when it starts listening, `heard` when you stopped talking, `oops` when something failed |
